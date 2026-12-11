@@ -1,0 +1,50 @@
+# Deploys the site to Netlify (production) whenever something lands on the main branch,
+# e.g. when a pull request is merged. Can also be started by hand from the Actions tab.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   NETLIFY_AUTH_TOKEN  a Netlify personal access token
+#   NETLIFY_SITE_ID     the site's "Project ID" from Netlify
+#
+# The app's own settings (Supabase URL and keys, company name, ...) are NOT stored in
+# GitHub: `netlify deploy --build` reads them from the Netlify site's environment variables.
+#
+# Database changes are not applied by this workflow. Run any new file in
+# supabase/migrations/ on the database BEFORE merging the code that needs it.
+name: Deploy to Netlify
+
+on:
+  push:
+    branches: [mvp, main]
+  workflow_dispatch:
+
+# One production deploy at a time; a newer merge waits for the running one to finish.
+concurrency:
+  group: netlify-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Stop before deploying if the code doesn't pass the basic checks.
+      - run: npm run lint
+      - run: npm run typecheck
+
+      - name: Build and deploy to production
+        run: npx --yes netlify-cli@latest deploy --build --prod --message "GitHub ${GITHUB_SHA::7}"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

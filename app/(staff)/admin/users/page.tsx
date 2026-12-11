@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUser, deleteUser, moveRep } from "@/app/actions/admin";
-import { requireAdminTab } from "@/lib/auth";
+import { PROFILE_COLUMNS, requireAdminTab } from "@/lib/auth";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Profile, Store } from "@/lib/types";
 import { ActionForm } from "@/components/ActionForm";
@@ -19,10 +19,12 @@ export default async function UsersAdmin() {
   const me = await requireAdminTab("/admin/users");
   const supabase = await createClient();
   const [{ data: profiles }, { data: storeRows }, authUsers] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, email, role, store_id, permissions, store:stores!profiles_store_id_fkey(name, retailer, city)")
-      .order("full_name"),
+    (async () => {
+      const load = (columns: string) => supabase.from("profiles").select(columns).order("full_name");
+      const res = await load(`${PROFILE_COLUMNS}, permissions`);
+      // Before migration 0005 the permissions column is missing: still list the users.
+      return res.error ? load(PROFILE_COLUMNS) : res;
+    })(),
     supabase.from("stores").select("id, name, area_rep_id").order("name"),
     createAdminClient().auth.admin.listUsers({ perPage: 1000 }),
   ]);

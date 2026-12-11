@@ -43,7 +43,8 @@ Demo logins (password `Demo1234!`):
 1. **Supabase:** the schema is already on the live project. For a fresh project, run the files in [`supabase/migrations/`](supabase/migrations/) in order (`0001` → `0005`) in its SQL editor.
    Go to *Authentication → Sign In / Providers* and turn **off** "Allow new users to sign up". Only managers create accounts.
 2. **Seed:** put the project's URL, publishable key and service-role key in `.env.local`, then run `npm run seed`.
-3. **Netlify:** the live site isn't connected to Git, so deploy it manually from this folder (once: `npx netlify-cli login`, then `npx netlify-cli link`):
+3. **Netlify:** merging into `mvp` deploys to production automatically through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It needs two GitHub repository secrets: `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) and `NETLIFY_SITE_ID` (the site's Project ID). Run any new database migration **before** merging the code that needs it.
+   To deploy by hand from this folder instead (once: `npx netlify-cli login`, then `npx netlify-cli link`):
    ```
    npx netlify-cli deploy --build --prod
    ```
