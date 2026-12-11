@@ -9,6 +9,7 @@
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "team": "tsx scripts/team.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
