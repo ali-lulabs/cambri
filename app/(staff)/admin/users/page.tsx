@@ -8,7 +8,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { AdminTable, Td } from "@/components/AdminTable";
 import { DeleteButton } from "@/components/DeleteButton";
 import { InlineSelectForm } from "@/components/InlineSelectForm";
-import { PermissionCheckboxes } from "@/components/PermissionCheckboxes";
+import { PermissionSelect } from "@/components/PermissionSelect";
 import { PermissionsEditor } from "@/components/PermissionsEditor";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Card, CardHeader, Field, Input, Select } from "@/components/ui";
@@ -123,9 +123,11 @@ export default async function UsersAdmin() {
             </Select>
           </Field>
           <div className="space-y-1.5">
-            <p className="text-sm font-medium text-slate-700">Extra access (optional)</p>
+            <label htmlFor="new-user-permissions" className="block text-sm font-medium text-slate-700">
+              Extra access (optional)
+            </label>
             <p className="text-xs text-slate-500">Managers already have all of these. You can change them later in the table.</p>
-            <PermissionCheckboxes idPrefix="new-user" />
+            <PermissionSelect id="new-user-permissions" />
           </div>
           <SubmitButton className="w-full">Create user</SubmitButton>
         </ActionForm>

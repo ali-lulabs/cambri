@@ -4,10 +4,10 @@ import { useActionState, useEffect, useState } from "react";
 import { setUserPermissions } from "@/app/actions/admin";
 import { PERMISSION_LABEL } from "@/lib/permissions";
 import type { Permission } from "@/lib/types";
-import { PermissionCheckboxes } from "./PermissionCheckboxes";
+import { PermissionSelect } from "./PermissionSelect";
 import { Button } from "./ui";
 
-/** Shows a user's extra admin rights as chips; "Edit" opens the checkboxes in place. */
+/** Shows a user's extra admin rights as chips; "Edit" opens a searchable multi-select in place. */
 export function PermissionsEditor({ userId, name, current }: { userId: string; name: string; current: Permission[] }) {
   const [state, formAction, pending] = useActionState(setUserPermissions, undefined);
   const [open, setOpen] = useState(false);
@@ -54,12 +54,12 @@ export function PermissionsEditor({ userId, name, current }: { userId: string; n
   }
 
   return (
-    <form action={formAction} className="w-64 rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200">
+    <form action={formAction} className="w-72 rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200">
       <input type="hidden" name="id" value={userId} />
-      <p className="mb-2 text-xs text-slate-600">
-        Tick what <span className="font-medium text-slate-900">{name}</span> is allowed to do.
-      </p>
-      <PermissionCheckboxes idPrefix={`perm-${userId}`} selected={current} />
+      <label htmlFor={`perm-${userId}`} className="mb-2 block text-xs text-slate-600">
+        Choose what <span className="font-medium text-slate-900">{name}</span> is allowed to do.
+      </label>
+      <PermissionSelect id={`perm-${userId}`} selected={current} inline />
       {state?.error && (
         <p role="alert" className="mt-2 text-xs text-red-700">
           {state.error}
