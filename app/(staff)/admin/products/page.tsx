@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { createProduct } from "@/app/actions/admin";
+import { createProduct, createProductType } from "@/app/actions/admin";
 import { requireAdminTab } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { CATEGORY_LABEL } from "@/lib/tickets/status";
+import { getProductTypes } from "@/lib/tickets/queries";
+import { typeLabel } from "@/lib/tickets/status";
 import type { ProductModel } from "@/lib/types";
 import { ActionForm } from "@/components/ActionForm";
 import { ActiveToggle } from "@/components/ActiveToggle";
@@ -14,19 +15,23 @@ export default async function ProductsAdmin() {
   const me = await requireAdminTab("/admin/products");
   const canAdd = can(me, "products.add");
   const canToggle = can(me, "products.toggle");
+  const canAddType = can(me, "products.add_type");
 
   const supabase = await createClient();
-  const { data } = await supabase.from("product_models").select("*").order("category").order("model_code");
+  const [{ data }, types] = await Promise.all([
+    supabase.from("product_models").select("*").order("category").order("model_code"),
+    getProductTypes(),
+  ]);
   const products = (data ?? []) as ProductModel[];
 
   return (
-    <div className={cn("grid gap-6", canAdd && "xl:grid-cols-[1fr_20rem]")}>
+    <div className={cn("grid gap-6", (canAdd || canAddType) && "xl:grid-cols-[1fr_20rem]")}>
       <AdminTable head={["Model code", "Name", "Type", "Status"]}>
         {products.map((p) => (
           <tr key={p.id}>
             <Td className="font-mono font-medium">{p.model_code}</Td>
             <Td>{p.name}</Td>
-            <Td>{CATEGORY_LABEL[p.category]}</Td>
+            <Td>{typeLabel(p.category, types)}</Td>
             <Td>
               <ActiveToggle kind="products" id={p.id} active={p.active} readOnly={!canToggle} />
             </Td>
@@ -34,15 +39,17 @@ export default async function ProductsAdmin() {
         ))}
       </AdminTable>
 
+      {(canAdd || canAddType) && (
+        <div className="space-y-6 self-start">
       {canAdd && (
-        <Card className="self-start">
+        <Card>
           <CardHeader title="Add product model" subtitle="Inactive models are hidden from the complaint form." />
           <ActionForm action={createProduct} className="space-y-3 p-5">
             <Field label="Type" htmlFor="category">
-              <Select id="category" name="category" required defaultValue="fan">
-                {Object.entries(CATEGORY_LABEL).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
+              <Select id="category" name="category" required defaultValue={types[0]?.key}>
+                {types.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
                   </option>
                 ))}
               </Select>
@@ -56,6 +63,19 @@ export default async function ProductsAdmin() {
             <SubmitButton className="w-full">Add model</SubmitButton>
           </ActionForm>
         </Card>
+      )}
+      {canAddType && (
+        <Card>
+          <CardHeader title="Add product type" subtitle={`Current types: ${types.map((t) => t.label).join(", ")}.`} />
+          <ActionForm action={createProductType} className="space-y-3 p-5">
+            <Field label="Type name" htmlFor="type_label" hint="One item, e.g. Air Cooler (not Air Coolers).">
+              <Input id="type_label" name="label" required maxLength={40} placeholder="e.g. Air Cooler" />
+            </Field>
+            <SubmitButton className="w-full">Add type</SubmitButton>
+          </ActionForm>
+        </Card>
+      )}
+        </div>
       )}
     </div>
   );

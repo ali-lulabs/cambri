@@ -6,8 +6,8 @@ import { Alert, Field, Input, LinkButton, Textarea } from "@/components/ui";
 import { QuickAddProduct, QuickAddStore } from "@/components/QuickAdd";
 import { SearchSelect, type SelectOption } from "@/components/SearchSelect";
 import { SubmitButton } from "@/components/SubmitButton";
-import { CATEGORY_LABEL } from "@/lib/tickets/status";
-import type { ProductModel, Store } from "@/lib/types";
+import { DEFAULT_PRODUCT_TYPES } from "@/lib/tickets/status";
+import type { ProductModel, ProductType, Store } from "@/lib/types";
 
 export function ComplaintForm({
   products,
@@ -15,6 +15,8 @@ export function ComplaintForm({
   cancelHref = "/rep",
   canAddStore = false,
   canAddProduct = false,
+  canAddType = false,
+  types = DEFAULT_PRODUCT_TYPES,
 }: {
   products: ProductModel[];
   /** Area reps and managers choose the store; store reps log for their own. */
@@ -23,6 +25,9 @@ export function ComplaintForm({
   /** Show "Add a new store / product" in the pickers (the user has the permission). */
   canAddStore?: boolean;
   canAddProduct?: boolean;
+  /** Let the user create a new product type while adding a product. */
+  canAddType?: boolean;
+  types?: ProductType[];
 }) {
   const [state, action] = useActionState(createTicket, undefined);
   const [storeId, setStoreId] = useState(stores?.length === 1 ? stores[0].id : "");
@@ -30,6 +35,8 @@ export function ComplaintForm({
   // Items added from this form, shown before the page data catches up.
   const [addedStores, setAddedStores] = useState<SelectOption[]>([]);
   const [addedProducts, setAddedProducts] = useState<SelectOption[]>([]);
+  const [addedTypes, setAddedTypes] = useState<ProductType[]>([]);
+  const allTypes = [...types, ...addedTypes.filter((a) => !types.some((t) => t.key === a.key))];
   // Which "add new" panel is open, with the text typed in the search box.
   const [adding, setAdding] = useState<{ kind: "store" | "product"; typed: string } | null>(null);
 
@@ -40,8 +47,8 @@ export function ComplaintForm({
   );
   // Grouped by type, in the same order as the type list.
   const productOptions = merge(
-    (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).flatMap((c) =>
-      products.filter((p) => p.category === c).map((p) => ({ value: p.id, label: `${p.model_code} · ${p.name}`, group: CATEGORY_LABEL[c] + "s" })),
+    allTypes.flatMap((t) =>
+      products.filter((p) => p.category === t.key).map((p) => ({ value: p.id, label: `${p.model_code} · ${p.name}`, group: t.label + "s" })),
     ),
     addedProducts,
   );
@@ -96,6 +103,9 @@ export function ComplaintForm({
         {adding?.kind === "product" && (
           <QuickAddProduct
             initialName={adding.typed}
+            types={allTypes}
+            canAddType={canAddType}
+            onTypeCreated={(t) => setAddedTypes((a) => [...a, t])}
             onCancel={() => setAdding(null)}
             onCreated={(o) => {
               setAddedProducts((a) => [...a, o]);

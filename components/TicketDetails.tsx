@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CATEGORY_LABEL } from "@/lib/tickets/status";
+import { typeLabel } from "@/lib/tickets/status";
 import { fmtDateTime, fmtRs } from "@/lib/format";
 import type { Dispatcher, TicketFull } from "@/lib/types";
 
@@ -21,7 +21,7 @@ export function TicketDetails({ ticket, showStore = true }: { ticket: TicketFull
     <dl className="divide-y divide-slate-100">
       <Row label="Product">
         {t.product.name}
-        <span className="text-slate-500"> · {t.product.model_code} · {CATEGORY_LABEL[t.product.category]}</span>
+        <span className="text-slate-500"> · {t.product.model_code} · {typeLabel(t.product.category)}</span>
       </Row>
       <Row label="Serial no.">
         <span className="font-mono">{t.serial_no}</span>

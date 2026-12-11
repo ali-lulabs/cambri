@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/auth";
 import { can, cleanPermissions } from "@/lib/permissions";
-import type { Permission, ProductCategory } from "@/lib/types";
+import type { Permission } from "@/lib/types";
 import type { FormState } from "./auth";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -19,6 +19,20 @@ async function assertManager() {
 async function assertCan(key: Permission) {
   const p = await getProfile();
   if (!p || !can(p, key)) throw new Error("You don't have permission to do this");
+}
+
+/** Adds a product type; the key is made from the name ("Air Cooler" -> "air_cooler"). */
+async function insertProductType(name: string): Promise<{ error: string } | { key: string; label: string }> {
+  const label = name.trim().replace(/\s+/g, " ");
+  const key = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!label || !key) return { error: "Enter a name for the type, using letters or numbers." };
+  if (label.length > 40) return { error: "Keep the type name under 40 characters." };
+  const { error } = await (await createClient()).from("product_types").insert({ key, label });
+  if (error) return { error: error.message.includes("duplicate key") ? `"${label}" already exists.` : friendly(error.message) };
+  return { key, label };
 }
 
 function friendly(message: string) {
@@ -51,6 +65,14 @@ export async function createProduct(_prev: FormState, f: FormData): Promise<Form
   if (error) return { error: friendly(error.message) };
   revalidatePath("/admin/products");
   return { ok: true, message: `Added ${row.model_code}.` };
+}
+
+export async function createProductType(_prev: FormState, f: FormData): Promise<FormState> {
+  await assertCan("products.add_type");
+  const res = await insertProductType(text(f, "label"));
+  if ("error" in res) return { error: res.error };
+  revalidatePath("/admin/products");
+  return { ok: true, message: `Added the type ${res.label}.` };
 }
 
 export async function createDispatcher(_prev: FormState, f: FormData): Promise<FormState> {
@@ -214,15 +236,30 @@ export async function quickCreateStore(input: { name: string; retailer: string; 
 }
 
 /** Add a product model from the new-ticket form and return it so it can be selected straight away. */
-export async function quickCreateProduct(input: { category: string; model_code: string; name: string }): Promise<QuickCreateResult> {
+export async function quickCreateProduct(input: {
+  category: string;
+  /** Set to add a new product type first and use it (needs "Add product types"). */
+  new_type?: string;
+  model_code: string;
+  name: string;
+}): Promise<QuickCreateResult & { type?: { key: string; label: string } }> {
   const p = await getProfile();
   if (!p || !can(p, "products.add")) return { error: "You don't have permission to add products." };
   const row = {
-    category: input.category as ProductCategory,
+    category: input.category,
     model_code: input.model_code.trim().toUpperCase(),
     name: input.name.trim(),
   };
-  if (!row.category || !row.model_code || !row.name) return { error: "Type, model code and name are required." };
+  const wantsNewType = input.new_type !== undefined;
+  if ((!wantsNewType && !row.category) || !row.model_code || !row.name) return { error: "Type, model code and name are required." };
+  let type: { key: string; label: string } | undefined;
+  if (wantsNewType) {
+    if (!can(p, "products.add_type")) return { error: "You don't have permission to add product types." };
+    const res = await insertProductType(input.new_type ?? "");
+    if ("error" in res) return res;
+    type = res;
+    row.category = res.key;
+  }
   const { data, error } = await (await createClient())
     .from("product_models")
     .insert(row)
@@ -230,5 +267,5 @@ export async function quickCreateProduct(input: { category: string; model_code: 
     .single();
   if (error || !data) return { error: friendly(error?.message ?? "Could not add the product.") };
   revalidatePath("/admin/products");
-  return { id: data.id, label: `${data.model_code} · ${data.name}` };
+  return { id: data.id, label: `${data.model_code} · ${data.name}`, type };
 }

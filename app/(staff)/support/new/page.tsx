@@ -1,6 +1,7 @@
 import { getMyStores, requireRole } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { getProductTypes } from "@/lib/tickets/queries";
 import type { ProductModel } from "@/lib/types";
 import { ComplaintForm } from "@/app/rep/new/ComplaintForm";
 import { Alert, Card, PageHeader } from "@/components/ui";
@@ -12,7 +13,10 @@ export default async function NewStaffTicket() {
   const canAddStore = can(me, "stores.add");
   const stores = await getMyStores();
   const supabase = await createClient();
-  const { data } = await supabase.from("product_models").select("*").eq("active", true).order("model_code");
+  const [{ data }, types] = await Promise.all([
+    supabase.from("product_models").select("*").eq("active", true).order("model_code"),
+    getProductTypes(),
+  ]);
 
   return (
     <div className="max-w-xl">
@@ -27,6 +31,8 @@ export default async function NewStaffTicket() {
             cancelHref="/support"
             canAddStore={canAddStore}
             canAddProduct={can(me, "products.add")}
+            canAddType={can(me, "products.add_type")}
+            types={types}
           />
         </Card>
       )}

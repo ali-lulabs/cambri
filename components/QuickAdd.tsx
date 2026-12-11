@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { quickCreateProduct, quickCreateStore, type QuickCreateResult } from "@/app/actions/admin";
-import { CATEGORY_LABEL } from "@/lib/tickets/status";
+import type { ProductType } from "@/lib/types";
 import type { SelectOption } from "./SearchSelect";
 import { Button, Input, Select } from "./ui";
 
@@ -104,35 +104,67 @@ export function QuickAddStore({
   );
 }
 
+const NEW_TYPE = "__new__";
+
 export function QuickAddProduct({
   initialName,
+  types,
+  canAddType = false,
+  onTypeCreated,
   onCreated,
   onCancel,
 }: {
   initialName: string;
+  types: ProductType[];
+  /** Offer "Add a new type…" in the type list (the user has the permission). */
+  canAddType?: boolean;
+  onTypeCreated?: (t: ProductType) => void;
   onCreated: (o: SelectOption) => void;
   onCancel: () => void;
 }) {
-  const [category, setCategory] = useState<keyof typeof CATEGORY_LABEL>("fan");
+  const [category, setCategory] = useState(types[0]?.key ?? "");
+  const [newType, setNewType] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState(initialName);
-  const { pending, error, run } = useQuickCreate(onCreated);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const addingType = category === NEW_TYPE;
+
+  const save = () =>
+    start(async () => {
+      setError(null);
+      try {
+        const res = await quickCreateProduct({
+          category: addingType ? "" : category,
+          new_type: addingType ? newType : undefined,
+          model_code: code,
+          name,
+        });
+        if ("error" in res) return setError(res.error);
+        if (res.type) onTypeCreated?.(res.type);
+        const label = res.type?.label ?? types.find((t) => t.key === category)?.label ?? "Other";
+        onCreated({ value: res.id, label: res.label, group: label + "s" });
+      } catch {
+        setError("Could not save. Check your connection and try again.");
+      }
+    });
   return (
     <Panel
       title="Add a new product model"
       error={error}
       pending={pending}
       saveLabel="Add model"
-      onSave={() => run(() => quickCreateProduct({ category, model_code: code, name }), CATEGORY_LABEL[category] + "s")}
+      onSave={save}
       onCancel={onCancel}
     >
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <Select aria-label="Type" value={category} onChange={(e) => setCategory(e.target.value as keyof typeof CATEGORY_LABEL)}>
-          {Object.entries(CATEGORY_LABEL).map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
+        <Select aria-label="Type" value={category} onChange={(e) => setCategory(e.target.value)}>
+          {types.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.label}
             </option>
           ))}
+          {canAddType && <option value={NEW_TYPE}>+ Add a new type…</option>}
         </Select>
         <Input
           aria-label="Model code"
@@ -143,6 +175,9 @@ export function QuickAddProduct({
           autoFocus
         />
       </div>
+      {addingType && (
+        <Input aria-label="New type name" placeholder="New type name, e.g. Air Cooler" maxLength={40} value={newType} onChange={(e) => setNewType(e.target.value)} />
+      )}
       <Input aria-label="Product name" placeholder='Name, e.g. Ceiling Fan 48"' value={name} onChange={(e) => setName(e.target.value)} />
     </Panel>
   );

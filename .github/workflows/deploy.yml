@@ -1,15 +1,17 @@
 # Deploys the site to Netlify (production) whenever something lands on the main branch,
 # e.g. when a pull request is merged. Can also be started by hand from the Actions tab.
 #
-# Needs two repository secrets (Settings → Secrets and variables → Actions):
+# Needs three repository secrets (Settings → Secrets and variables → Actions):
 #   NETLIFY_AUTH_TOKEN  a Netlify personal access token
 #   NETLIFY_SITE_ID     the site's "Project ID" from Netlify
+#   SUPABASE_DB_URL     the database connection string (Supabase → Connect → Session pooler)
 #
 # The app's own settings (Supabase URL and keys, company name, ...) are NOT stored in
 # GitHub: `netlify deploy --build` reads them from the Netlify site's environment variables.
 #
-# Database changes are not applied by this workflow. Run any new file in
-# supabase/migrations/ on the database BEFORE merging the code that needs it.
+# Database changes are applied first: `npm run migrate` runs every file in
+# supabase/migrations/ that hasn't been applied yet. If a migration fails, it is rolled
+# back and the deploy is skipped, so the live site keeps running the old code.
 name: Deploy to Netlify
 
 on:
@@ -42,6 +44,11 @@ jobs:
       # Stop before deploying if the code doesn't pass the basic checks.
       - run: npm run lint
       - run: npm run typecheck
+
+      - name: Run database migrations
+        run: npm run migrate
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
       - name: Build and deploy to production
         run: npx --yes netlify-cli@latest deploy --build --prod --message "GitHub ${GITHUB_SHA::7}"

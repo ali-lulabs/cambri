@@ -1,7 +1,15 @@
 export type Role = "rep" | "area_rep" | "support" | "manager";
 /** Single admin actions a manager can give to another user. */
-export type Permission = "stores.add" | "stores.delete" | "stores.assign_area_rep" | "products.add" | "products.toggle";
-export type ProductCategory ="fan" | "microwave" | "blender";
+export type Permission =
+  | "stores.add"
+  | "stores.delete"
+  | "stores.assign_area_rep"
+  | "products.add"
+  | "products.toggle"
+  | "products.add_type";
+/** Key of a row in product_types (e.g. "fan"). Users with the permission can add more. */
+export type ProductCategory = string;
+export type ProductType = { key: string; label: string };
 export type TicketStatus =
   | "SUBMITTED"
   | "REJECTED"
