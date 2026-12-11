@@ -45,3 +45,11 @@ next-env.d.ts
 
 # Local Netlify folder
 .netlify
+
+# real team list for `npm run team` (people's emails); see scripts/team.example.json
+/scripts/team.json
+# account PDFs written by `npm run team` (contain passwords)
+/team-accounts-*.pdf
+
+# local preview config for the Claude desktop app
+/.claude/launch.json

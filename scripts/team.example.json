@@ -1,0 +1,14 @@
+{
+  "users": [
+    { "name": "Example Manager", "email": "manager@your-company.com", "role": "manager" },
+    {
+      "name": "Example Area Rep",
+      "email": "area.rep@your-company.com",
+      "role": "area_rep",
+      "permissions": ["stores.add", "products.add"]
+    },
+    { "name": "Example Support", "email": "support@your-company.com", "role": "support", "permissions": [] },
+    { "name": "Example Store Rep", "email": "store.rep@your-company.com", "role": "rep", "store": "Exact Store Name" }
+  ],
+  "dispatchers": [{ "name": "Example Rider", "phone": "0300-0000000", "vehicle": "Bike · ABC-123" }]
+}

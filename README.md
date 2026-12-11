@@ -42,7 +42,8 @@ Demo logins (password `Demo1234!`):
 
 1. **Supabase:** put `SUPABASE_DB_URL` in `.env.local` and run `npm run migrate`. It applies every file in [`supabase/migrations/`](supabase/migrations/) that hasn't run yet and records it, so it is safe to run again (`npm run migrate -- --status` only lists what is pending). To change the database, add a new numbered file there; never edit one that has already been applied.
    Go to *Authentication → Sign In / Providers* and turn **off** "Allow new users to sign up". Only managers create accounts.
-2. **Seed:** put the project's URL, publishable key and service-role key in `.env.local`, then run `npm run seed`.
+2. **Your team:** copy `scripts/team.example.json` to `scripts/team.json`, list each person with their role and extra permissions (and riders under `dispatchers`), then run `npm run team -- --dry-run` to preview and `npm run team` to apply. Each new login gets its own random password, saved to `team-accounts-<date>.pdf` in this folder for you to hand out (keep it private). It is safe to run again and never deletes anything. `team.json` and the PDFs are not committed.
+   **Demo data instead:** put the project's URL, publishable key and service-role key in `.env.local`, then run `npm run seed`.
 3. **Netlify:** merging into `mvp` deploys to production automatically through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It first runs pending database migrations (`npm run migrate`), then builds and deploys. It needs three GitHub repository secrets: `NETLIFY_AUTH_TOKEN` (a Netlify personal access token), `NETLIFY_SITE_ID` (the site's Project ID) and `SUPABASE_DB_URL` (the *Session pooler* connection string from Supabase → Connect, with the database password filled in).
    To deploy by hand from this folder instead (once: `npx netlify-cli login`, then `npx netlify-cli link`):
    ```
