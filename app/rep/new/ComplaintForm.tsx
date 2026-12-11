@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createTicket } from "@/app/actions/tickets";
-import { Alert, Field, Input, LinkButton, Select, Textarea } from "@/components/ui";
+import { Alert, Field, Input, LinkButton, Textarea } from "@/components/ui";
+import { QuickAddProduct, QuickAddStore } from "@/components/QuickAdd";
+import { SearchSelect, type SelectOption } from "@/components/SearchSelect";
 import { SubmitButton } from "@/components/SubmitButton";
 import { CATEGORY_LABEL } from "@/lib/tickets/status";
 import type { ProductModel, Store } from "@/lib/types";
@@ -11,55 +13,97 @@ export function ComplaintForm({
   products,
   stores,
   cancelHref = "/rep",
+  canAddStore = false,
+  canAddProduct = false,
 }: {
   products: ProductModel[];
   /** Area reps and managers choose the store; store reps log for their own. */
   stores?: Pick<Store, "id" | "name" | "city">[];
   cancelHref?: string;
+  /** Show "Add a new store / product" in the pickers (the user has the permission). */
+  canAddStore?: boolean;
+  canAddProduct?: boolean;
 }) {
   const [state, action] = useActionState(createTicket, undefined);
-  const groups = (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).map((c) => ({
-    category: c,
-    items: products.filter((p) => p.category === c),
-  }));
+  const [storeId, setStoreId] = useState(stores?.length === 1 ? stores[0].id : "");
+  const [productId, setProductId] = useState("");
+  // Items added from this form, shown before the page data catches up.
+  const [addedStores, setAddedStores] = useState<SelectOption[]>([]);
+  const [addedProducts, setAddedProducts] = useState<SelectOption[]>([]);
+  // Which "add new" panel is open, with the text typed in the search box.
+  const [adding, setAdding] = useState<{ kind: "store" | "product"; typed: string } | null>(null);
+
+  const merge = (base: SelectOption[], added: SelectOption[]) => [...base, ...added.filter((a) => !base.some((b) => b.value === a.value))];
+  const storeOptions = merge(
+    (stores ?? []).map((s) => ({ value: s.id, label: `${s.name} · ${s.city}` })),
+    addedStores,
+  );
+  // Grouped by type, in the same order as the type list.
+  const productOptions = merge(
+    (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).flatMap((c) =>
+      products.filter((p) => p.category === c).map((p) => ({ value: p.id, label: `${p.model_code} · ${p.name}`, group: CATEGORY_LABEL[c] + "s" })),
+    ),
+    addedProducts,
+  );
 
   return (
     <form action={action} className="space-y-5">
       {state?.error && <Alert>{state.error}</Alert>}
 
       {stores && (
-        <Field label="Store" htmlFor="store_id">
-          <Select id="store_id" name="store_id" required defaultValue={stores.length === 1 ? stores[0].id : ""}>
-            <option value="" disabled>
-              Choose a store…
-            </option>
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} · {s.city}
-              </option>
-            ))}
-          </Select>
+        <Field label="Store" htmlFor="store_id" hint={canAddStore ? "Type to search. Not in the list? Use the + button to add it." : "Type to search."}>
+          <SearchSelect
+            id="store_id"
+            name="store_id"
+            required
+            placeholder="Search or choose a store…"
+            options={storeOptions}
+            value={storeId}
+            onChange={setStoreId}
+            createLabel="a new store"
+            onCreate={canAddStore ? (typed) => setAdding({ kind: "store", typed }) : undefined}
+          />
+          {adding?.kind === "store" && (
+            <QuickAddStore
+              initialName={adding.typed}
+              onCancel={() => setAdding(null)}
+              onCreated={(o) => {
+                setAddedStores((a) => [...a, o]);
+                setStoreId(o.value);
+                setAdding(null);
+              }}
+            />
+          )}
         </Field>
       )}
 
-      <Field label="Product model" htmlFor="product_model_id">
-        <Select id="product_model_id" name="product_model_id" required defaultValue="">
-          <option value="" disabled>
-            Choose a model…
-          </option>
-          {groups.map(
-            (g) =>
-              g.items.length > 0 && (
-                <optgroup key={g.category} label={CATEGORY_LABEL[g.category] + "s"}>
-                  {g.items.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.model_code} · {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ),
-          )}
-        </Select>
+      <Field
+        label="Product model"
+        htmlFor="product_model_id"
+        hint={canAddProduct ? "Type to search. Not in the list? Use the + button to add it." : "Type a model code or name to search."}
+      >
+        <SearchSelect
+          id="product_model_id"
+          name="product_model_id"
+          required
+          placeholder="Search or choose a model…"
+          options={productOptions}
+          value={productId}
+          onChange={setProductId}
+          createLabel="a new product model"
+          onCreate={canAddProduct ? (typed) => setAdding({ kind: "product", typed }) : undefined}
+        />
+        {adding?.kind === "product" && (
+          <QuickAddProduct
+            initialName={adding.typed}
+            onCancel={() => setAdding(null)}
+            onCreated={(o) => {
+              setAddedProducts((a) => [...a, o]);
+              setProductId(o.value);
+              setAdding(null);
+            }}
+          />
+        )}
       </Field>
 
       <Field label="Serial number" htmlFor="serial_no" hint="Printed on the label under or behind the unit.">

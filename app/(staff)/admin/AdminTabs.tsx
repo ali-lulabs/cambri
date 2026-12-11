@@ -4,18 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
 
-const TABS = [
-  { href: "/admin/stores", label: "Stores" },
-  { href: "/admin/products", label: "Products" },
-  { href: "/admin/dispatchers", label: "Dispatchers" },
-  { href: "/admin/users", label: "Users" },
-];
-
-export function AdminTabs() {
+/** Tabs come from adminTabsFor(), so users only see the ones they may open. */
+export function AdminTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
   const path = usePathname();
   return (
     <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200">
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <Link
           key={t.href}
           href={t.href}

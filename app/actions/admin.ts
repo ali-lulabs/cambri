@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/auth";
+import { can, cleanPermissions } from "@/lib/permissions";
+import type { Permission, ProductCategory } from "@/lib/types";
 import type { FormState } from "./auth";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -13,6 +15,12 @@ async function assertManager() {
   if (!p || p.role !== "manager") throw new Error("Managers only");
 }
 
+/** Managers, or a user a manager gave this permission to. The database checks it again. */
+async function assertCan(key: Permission) {
+  const p = await getProfile();
+  if (!p || !can(p, key)) throw new Error("You don't have permission to do this");
+}
+
 function friendly(message: string) {
   if (message.includes("violates foreign key")) return "This is used by existing tickets or users, so it can't be deleted.";
   if (message.includes("duplicate key")) return "That already exists.";
@@ -20,7 +28,7 @@ function friendly(message: string) {
 }
 
 export async function createStore(_prev: FormState, f: FormData): Promise<FormState> {
-  await assertManager();
+  await assertCan("stores.add");
   const row = {
     name: text(f, "name"),
     retailer: text(f, "retailer"),
@@ -36,7 +44,7 @@ export async function createStore(_prev: FormState, f: FormData): Promise<FormSt
 }
 
 export async function createProduct(_prev: FormState, f: FormData): Promise<FormState> {
-  await assertManager();
+  await assertCan("products.add");
   const row = { category: text(f, "category"), model_code: text(f, "model_code").toUpperCase(), name: text(f, "name") };
   if (!row.category || !row.model_code || !row.name) return { error: "All fields are required." };
   const { error } = await (await createClient()).from("product_models").insert(row);
@@ -58,10 +66,11 @@ export async function createDispatcher(_prev: FormState, f: FormData): Promise<F
 const TOGGLE_TABLES = { products: "product_models", dispatchers: "dispatchers" } as const;
 
 export async function toggleActive(f: FormData) {
-  await assertManager();
   const kind = text(f, "kind") as keyof typeof TOGGLE_TABLES;
   const table = TOGGLE_TABLES[kind];
   if (!table) return;
+  if (kind === "products") await assertCan("products.toggle");
+  else await assertManager();
   await (await createClient())
     .from(table)
     .update({ active: text(f, "active") !== "true" })
@@ -70,7 +79,7 @@ export async function toggleActive(f: FormData) {
 }
 
 export async function deleteStore(_prev: FormState, f: FormData): Promise<FormState> {
-  await assertManager();
+  await assertCan("stores.delete");
   const { error } = await (await createClient()).from("stores").delete().eq("id", text(f, "id"));
   if (error) return { error: friendly(error.message) };
   revalidatePath("/admin/stores");
@@ -84,6 +93,8 @@ export async function createUser(_prev: FormState, f: FormData): Promise<FormSta
   const password = text(f, "password");
   const role = text(f, "role");
   const store_id = text(f, "store_id") || null;
+  // Managers already have every permission, so nothing is stored for them.
+  const permissions = role === "manager" ? [] : cleanPermissions(f.getAll("permissions"));
 
   if (!email || !full_name || !password || !role) return { error: "All fields are required." };
   if (!["rep", "area_rep", "support", "manager"].includes(role)) return { error: "Choose a valid role." };
@@ -100,6 +111,7 @@ export async function createUser(_prev: FormState, f: FormData): Promise<FormSta
     full_name,
     role,
     store_id: role === "rep" ? store_id : null,
+    permissions,
   });
   if (pErr) {
     await admin.auth.admin.deleteUser(data.user.id);
@@ -148,7 +160,7 @@ export async function moveRep(_prev: FormState, f: FormData): Promise<FormState>
 
 /** Assign (or clear) the area rep who reviews a store's tickets. */
 export async function assignAreaRep(_prev: FormState, f: FormData): Promise<FormState> {
-  await assertManager();
+  await assertCan("stores.assign_area_rep");
   const { error } = await (await createClient())
     .from("stores")
     .update({ area_rep_id: text(f, "area_rep_id") || null })
@@ -157,4 +169,66 @@ export async function assignAreaRep(_prev: FormState, f: FormData): Promise<Form
   revalidatePath("/admin/stores");
   revalidatePath("/admin/users");
   return { ok: true };
+}
+
+/** Replace the extra admin rights of one user (not a manager: they have them all). */
+export async function setUserPermissions(_prev: FormState, f: FormData): Promise<FormState> {
+  await assertManager();
+  const permissions = cleanPermissions(f.getAll("permissions"));
+  const { data, error } = await createAdminClient()
+    .from("profiles")
+    .update({ permissions })
+    .eq("id", text(f, "id"))
+    .neq("role", "manager")
+    .select("id");
+  if (error) return { error: friendly(error.message) };
+  if (!data?.length) return { error: "Managers already have full access." };
+  revalidatePath("/admin/users");
+  return { ok: true, message: "Saved." };
+}
+
+export type QuickCreateResult = { error: string } | { id: string; label: string };
+
+/**
+ * Add a store from the new-ticket form and return it so it can be selected straight away.
+ * An area rep's new store is assigned to them, otherwise they couldn't log a ticket for it.
+ * That one self-assignment is done by the server, so "Add stores" alone is enough here.
+ */
+export async function quickCreateStore(input: { name: string; retailer: string; city: string }): Promise<QuickCreateResult> {
+  const p = await getProfile();
+  if (!p || !can(p, "stores.add")) return { error: "You don't have permission to add stores." };
+  if (p.role === "rep") return { error: "Add stores from the Stores & products page." };
+  const row = { name: input.name.trim(), retailer: input.retailer.trim(), city: input.city.trim() };
+  if (!row.name || !row.retailer || !row.city) return { error: "Name, retailer and city are required." };
+  // The database only lets users with "Assign area reps" set an area rep, so the
+  // self-assignment for an area rep goes through the service role (permission checked above).
+  const db = p.role === "area_rep" ? createAdminClient() : await createClient();
+  const { data, error } = await db
+    .from("stores")
+    .insert({ ...row, area_rep_id: p.role === "area_rep" ? p.id : null })
+    .select("id, name, city")
+    .single();
+  if (error || !data) return { error: friendly(error?.message ?? "Could not add the store.") };
+  revalidatePath("/admin/stores");
+  return { id: data.id, label: `${data.name} · ${data.city}` };
+}
+
+/** Add a product model from the new-ticket form and return it so it can be selected straight away. */
+export async function quickCreateProduct(input: { category: string; model_code: string; name: string }): Promise<QuickCreateResult> {
+  const p = await getProfile();
+  if (!p || !can(p, "products.add")) return { error: "You don't have permission to add products." };
+  const row = {
+    category: input.category as ProductCategory,
+    model_code: input.model_code.trim().toUpperCase(),
+    name: input.name.trim(),
+  };
+  if (!row.category || !row.model_code || !row.name) return { error: "Type, model code and name are required." };
+  const { data, error } = await (await createClient())
+    .from("product_models")
+    .insert(row)
+    .select("id, model_code, name")
+    .single();
+  if (error || !data) return { error: friendly(error?.message ?? "Could not add the product.") };
+  revalidatePath("/admin/products");
+  return { id: data.id, label: `${data.model_code} · ${data.name}` };
 }

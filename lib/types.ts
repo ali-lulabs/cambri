@@ -1,5 +1,7 @@
 export type Role = "rep" | "area_rep" | "support" | "manager";
-export type ProductCategory = "fan" | "microwave" | "blender";
+/** Single admin actions a manager can give to another user. */
+export type Permission = "stores.add" | "stores.delete" | "stores.assign_area_rep" | "products.add" | "products.toggle";
+export type ProductCategory ="fan" | "microwave" | "blender";
 export type TicketStatus =
   | "SUBMITTED"
   | "REJECTED"
@@ -45,6 +47,8 @@ export type Profile = {
   email: string | null;
   role: Role;
   store_id: string | null;
+  /** Extra admin rights given by a manager (managers have all of them). */
+  permissions: Permission[];
   store: Pick<Store, "name" | "retailer" | "city"> | null;
 };
 

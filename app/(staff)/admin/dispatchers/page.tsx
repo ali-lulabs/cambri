@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createDispatcher } from "@/app/actions/admin";
+import { requireAdminTab } from "@/lib/auth";
 import type { Dispatcher } from "@/lib/types";
 import { ActionForm } from "@/components/ActionForm";
 import { ActiveToggle } from "@/components/ActiveToggle";
@@ -8,6 +9,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { Card, CardHeader, Field, Input } from "@/components/ui";
 
 export default async function DispatchersAdmin() {
+  await requireAdminTab("/admin/dispatchers");
   const supabase = await createClient();
   const [{ data }, { data: open }] = await Promise.all([
     supabase.from("dispatchers").select("*").order("name"),

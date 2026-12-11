@@ -40,10 +40,11 @@ Demo logins (password `Demo1234!`):
 
 ## Deploy (Supabase + Netlify)
 
-1. **Supabase:** the schema is already on the live project. For a fresh project, run the files in [`supabase/migrations/`](supabase/migrations/) in order (`0001` → `0004`) in its SQL editor.
+1. **Supabase:** the schema is already on the live project. For a fresh project, run the files in [`supabase/migrations/`](supabase/migrations/) in order (`0001` → `0005`) in its SQL editor.
    Go to *Authentication → Sign In / Providers* and turn **off** "Allow new users to sign up". Only managers create accounts.
 2. **Seed:** put the project's URL, publishable key and service-role key in `.env.local`, then run `npm run seed`.
-3. **Netlify:** the live site isn't connected to Git, so deploy it manually from this folder (once: `npx netlify-cli login`, then `npx netlify-cli link`):
+3. **Netlify:** merging into `mvp` deploys to production automatically through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It needs two GitHub repository secrets: `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) and `NETLIFY_SITE_ID` (the site's Project ID). Run any new database migration **before** merging the code that needs it.
+   To deploy by hand from this folder instead (once: `npx netlify-cli login`, then `npx netlify-cli link`):
    ```
    npx netlify-cli deploy --build --prod
    ```
@@ -69,7 +70,7 @@ Demo logins (password `Demo1234!`):
 ## How it works
 
 - **Workflow rules live in the database.** The `transition_ticket()` function in the migration allows only valid next steps, requires a reason to reject, a dispatcher for pickups and returns, and a serial for replacements. It writes the audit event in the same transaction. The UI calls it from [`app/actions/tickets.ts`](app/actions/tickets.ts).
-- **Access control is row-level security.** Reps can only read and create tickets for their own store. Only support and managers can change tickets. Only managers can edit reference data.
+- **Access control is row-level security.** Reps can only read and create tickets for their own store. Only support and managers can change tickets. Only managers can edit reference data, unless a manager gives a user single permissions (add/delete stores, assign area reps, add or activate/deactivate products) on Admin → Users.
 - **Slips** are generated on demand by [`app/api/tickets/[id]/slip/route.tsx`](app/api/tickets/[id]/slip/route.tsx) using [`lib/pdf/Slip.tsx`](lib/pdf/Slip.tsx). The QR code links to `NEXT_PUBLIC_SITE_URL/verify/<token>`, a public, read-only page backed by the `get_ticket_by_token()` function, which exposes only a few fields.
 
 ## Not in this MVP

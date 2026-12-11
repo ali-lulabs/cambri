@@ -1,0 +1,54 @@
+import type { Permission, Profile } from "@/lib/types";
+
+/**
+ * Admin actions a manager can hand to another user, one by one.
+ * Mirrors has_perm() and the check constraint in 0005_user_permissions.sql.
+ */
+export const PERMISSIONS: { key: Permission; group: "Stores" | "Products"; label: string; description: string }[] = [
+  { key: "stores.add", group: "Stores", label: "Add stores", description: "Can add new stores." },
+  { key: "stores.delete", group: "Stores", label: "Delete stores", description: "Can remove stores that have no tickets or users." },
+  {
+    key: "stores.assign_area_rep",
+    group: "Stores",
+    label: "Assign area reps",
+    description: "Can choose which area rep reviews a store's tickets.",
+  },
+  { key: "products.add", group: "Products", label: "Add products", description: "Can add new product models." },
+  {
+    key: "products.toggle",
+    group: "Products",
+    label: "Activate / deactivate products",
+    description: "Can mark product models active or inactive.",
+  },
+];
+
+export const PERMISSION_GROUPS = ["Stores", "Products"] as const;
+export const PERMISSION_LABEL = Object.fromEntries(PERMISSIONS.map((p) => [p.key, p.label])) as Record<Permission, string>;
+
+const KEYS = new Set<string>(PERMISSIONS.map((p) => p.key));
+/** Keeps only real permission keys (form input can't be trusted). */
+export const cleanPermissions = (values: unknown[]): Permission[] =>
+  [...new Set(values.map(String))].filter((v) => KEYS.has(v)) as Permission[];
+
+type Who = Pick<Profile, "role" | "permissions">;
+
+/** Managers can do everything; everyone else needs the permission. */
+export const can = (p: Who, key: Permission) => p.role === "manager" || (p.permissions ?? []).includes(key);
+
+const canAny = (p: Who, prefix: "stores." | "products.") =>
+  p.role === "manager" || (p.permissions ?? []).some((k) => k.startsWith(prefix));
+
+/** Admin tabs this user may open, in display order. Empty = no admin access. */
+export function adminTabsFor(p: Who): { href: string; label: string }[] {
+  const manager = p.role === "manager";
+  return [
+    canAny(p, "stores.") && { href: "/admin/stores", label: "Stores" },
+    canAny(p, "products.") && { href: "/admin/products", label: "Products" },
+    manager && { href: "/admin/dispatchers", label: "Dispatchers" },
+    manager && { href: "/admin/users", label: "Users" },
+  ].filter((t) => !!t);
+}
+
+/** Menu label for the admin area, or null when the user has no admin access. */
+export const adminLabelFor = (p: Who) =>
+  p.role === "manager" ? "Admin" : adminTabsFor(p).length ? "Stores & products" : null;
