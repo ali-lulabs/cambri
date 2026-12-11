@@ -1,18 +1,24 @@
-import { STAFF_ROLES, requireRole } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { STAFF_ROLES, getProfile, homeFor } from "@/lib/auth";
+import { adminLabelFor } from "@/lib/permissions";
 import { ROLE_LABEL } from "@/lib/roles";
 import { Logo } from "@/components/Logo";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StaffNav } from "./StaffNav";
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
-  const profile = await requireRole(STAFF_ROLES);
+  const profile = await getProfile();
+  if (!profile) redirect("/login?error=no-access");
+  // Staff, plus store reps a manager gave admin rights to (they only reach the admin tabs).
+  const adminLabel = adminLabelFor(profile);
+  if (!STAFF_ROLES.includes(profile.role) && !adminLabel) redirect(homeFor(profile.role));
   return (
     <div className="min-h-dvh lg:flex">
       {/* Desktop sidebar */}
       <aside className="hidden w-60 shrink-0 flex-col bg-brand-800 px-4 py-5 lg:flex lg:sticky lg:top-0 lg:h-dvh">
         <Logo inverted />
         <div className="mt-8 flex-1">
-          <StaffNav role={profile.role} />
+          <StaffNav role={profile.role} adminLabel={adminLabel} />
         </div>
         <div className="border-t border-white/10 pt-4 text-sm">
           <p className="font-medium text-white">{profile.full_name}</p>
@@ -27,7 +33,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           <Logo inverted />
           <SignOutButton className="text-brand-100" />
         </div>
-        <StaffNav role={profile.role} horizontal />
+        <StaffNav role={profile.role} adminLabel={adminLabel} horizontal />
       </header>
 
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{children}</main>

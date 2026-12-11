@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, FileText } from "lucide-react";
 import { getActiveDispatchers, getTicket } from "@/lib/tickets/queries";
-import { getProfile } from "@/lib/auth";
+import { STAFF_ROLES, requireRole } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { ActionPanel } from "@/components/ActionPanel";
 import { ChargePanel } from "@/components/ChargePanel";
@@ -21,8 +21,10 @@ export default async function SupportTicket({
 }) {
   const { id } = await params;
   const { created } = await searchParams;
-  const [result, dispatchers, profile] = await Promise.all([getTicket(id), getActiveDispatchers(), getProfile()]);
-  if (!result || !profile) notFound();
+  // Store reps with admin rights can enter the staff area, but use /rep for tickets.
+  const profile = await requireRole(STAFF_ROLES);
+  const [result, dispatchers] = await Promise.all([getTicket(id), getActiveDispatchers()]);
+  if (!result) notFound();
   const { ticket, events } = result;
 
   // Mirrors the database rules in can_review_store() / is_staff().

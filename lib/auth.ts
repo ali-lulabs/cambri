@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { adminTabsFor } from "@/lib/permissions";
 import type { Profile, Role, Store } from "@/lib/types";
 
 export const homeFor = (role: Role) => (role === "rep" ? "/rep" : role === "manager" ? "/manager" : "/support");
@@ -17,7 +18,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   if (!userId) return null;
   const { data } = await supabase
     .from("profiles")
-    .select("id, full_name, email, role, store_id, store:stores!profiles_store_id_fkey(name, retailer, city)")
+    .select("id, full_name, email, role, store_id, permissions, store:stores!profiles_store_id_fkey(name, retailer, city)")
     .eq("id", userId)
     .maybeSingle();
   return (data as Profile | null) ?? null;
@@ -28,6 +29,15 @@ export async function requireRole(roles: Role[]): Promise<Profile> {
   const profile = await getProfile();
   if (!profile) redirect("/login?error=no-access");
   if (!roles.includes(profile.role)) redirect(homeFor(profile.role));
+  return profile;
+}
+
+/** Redirects away unless the user may open this admin tab (see adminTabsFor). */
+export async function requireAdminTab(href: string): Promise<Profile> {
+  const profile = await getProfile();
+  if (!profile) redirect("/login?error=no-access");
+  const tabs = adminTabsFor(profile);
+  if (!tabs.some((t) => t.href === href)) redirect(tabs[0]?.href ?? homeFor(profile.role));
   return profile;
 }
 

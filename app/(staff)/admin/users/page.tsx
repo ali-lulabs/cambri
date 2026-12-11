@@ -1,25 +1,27 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUser, deleteUser, moveRep } from "@/app/actions/admin";
-import { getProfile } from "@/lib/auth";
+import { requireAdminTab } from "@/lib/auth";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Profile, Store } from "@/lib/types";
 import { ActionForm } from "@/components/ActionForm";
 import { AdminTable, Td } from "@/components/AdminTable";
 import { DeleteButton } from "@/components/DeleteButton";
 import { InlineSelectForm } from "@/components/InlineSelectForm";
+import { PermissionCheckboxes } from "@/components/PermissionCheckboxes";
+import { PermissionsEditor } from "@/components/PermissionsEditor";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Card, CardHeader, Field, Input, Select } from "@/components/ui";
 
 const ROLE_ORDER = { manager: 0, support: 1, area_rep: 2, rep: 3 } as const;
 
 export default async function UsersAdmin() {
-  const me = await getProfile();
+  const me = await requireAdminTab("/admin/users");
   const supabase = await createClient();
   const [{ data: profiles }, { data: storeRows }, authUsers] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, full_name, email, role, store_id, store:stores!profiles_store_id_fkey(name, retailer, city)")
+      .select("id, full_name, email, role, store_id, permissions, store:stores!profiles_store_id_fkey(name, retailer, city)")
       .order("full_name"),
     supabase.from("stores").select("id, name, area_rep_id").order("name"),
     createAdminClient().auth.admin.listUsers({ perPage: 1000 }),
@@ -35,7 +37,7 @@ export default async function UsersAdmin() {
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
-      <AdminTable head={["Name", "Email", "Role", "Store(s)", ""]}>
+      <AdminTable head={["Name", "Email", "Role", "Store(s)", "Extra access", ""]}>
         {users.map((u) => {
           const off = disabled.has(u.id);
           const covered = u.role === "area_rep" ? stores.filter((s) => s.area_rep_id === u.id) : [];
@@ -70,7 +72,16 @@ export default async function UsersAdmin() {
                 )}
               </Td>
               <Td>
-                {u.id !== me?.id && !off && (
+                {u.role === "manager" ? (
+                  <span className="text-slate-400">Full access</span>
+                ) : off ? (
+                  <span className="text-slate-400">—</span>
+                ) : (
+                  <PermissionsEditor userId={u.id} name={u.full_name} current={u.permissions ?? []} />
+                )}
+              </Td>
+              <Td>
+                {u.id !== me.id && !off && (
                   <DeleteButton action={deleteUser} id={u.id} confirmText={`Remove access for ${u.full_name}?`} />
                 )}
               </Td>
@@ -109,6 +120,11 @@ export default async function UsersAdmin() {
               ))}
             </Select>
           </Field>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-slate-700">Extra access (optional)</p>
+            <p className="text-xs text-slate-500">Managers already have all of these. You can change them later in the table.</p>
+            <PermissionCheckboxes idPrefix="new-user" />
+          </div>
           <SubmitButton className="w-full">Create user</SubmitButton>
         </ActionForm>
       </Card>

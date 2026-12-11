@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getMyStores, getProfile } from "@/lib/auth";
+import { STAFF_ROLES, getMyStores, requireRole } from "@/lib/auth";
 import { TICKET_LIST_SELECT, type TicketListRow } from "@/lib/tickets/queries";
 import { QUEUE_TABS } from "@/lib/tickets/status";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -15,7 +15,8 @@ type TabKey = (typeof QUEUE_TABS)[number]["key"];
 
 export default async function SupportQueue({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const sp = await searchParams;
-  const profile = (await getProfile())!;
+  // Store reps with admin rights can enter the staff area, but not the queue.
+  const profile = await requireRole(STAFF_ROLES);
   const role = profile.role;
   // Support doesn't handle payments; area reps don't see the plant's queue first.
   const tabs = QUEUE_TABS.filter((t) => t.key !== "unpaid" || role !== "support");
