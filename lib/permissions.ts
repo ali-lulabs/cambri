@@ -2,7 +2,7 @@ import type { Permission, Profile } from "@/lib/types";
 
 /**
  * Admin actions a manager can hand to another user, one by one.
- * Mirrors has_perm() and the check constraint in 0005_user_permissions.sql.
+ * Mirrors has_perm() and the check constraint on profiles.permissions (migrations 0005, 0006).
  */
 export const PERMISSIONS: { key: Permission; group: "Stores" | "Products"; label: string; description: string }[] = [
   { key: "stores.add", group: "Stores", label: "Add stores", description: "Can add new stores." },
@@ -19,6 +19,12 @@ export const PERMISSIONS: { key: Permission; group: "Stores" | "Products"; label
     group: "Products",
     label: "Activate / deactivate products",
     description: "Can mark product models active or inactive.",
+  },
+  {
+    key: "products.add_type",
+    group: "Products",
+    label: "Add product types",
+    description: "Can add new product types, such as Fan or Blender.",
   },
 ];
 

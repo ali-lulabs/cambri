@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { CATEGORY_LABEL, EVENT_LABEL, STATUS_LABEL, isClosed } from "@/lib/tickets/status";
+import { getProductTypes } from "@/lib/tickets/queries";
+import { EVENT_LABEL, STATUS_LABEL, isClosed } from "@/lib/tickets/status";
 import { fmtRs, timeAgo } from "@/lib/format";
 import type { ProductCategory, Role, TicketStatus } from "@/lib/types";
 import { BarList } from "@/components/BarList";
@@ -49,7 +50,7 @@ function countBy<T>(rows: T[], key: (r: T) => string) {
 export default async function ManagerDashboard() {
   await requireRole(["manager"]);
   const supabase = await createClient();
-  const [{ data: ticketData }, { data: eventData }, { data: uncovered }] = await Promise.all([
+  const [{ data: ticketData }, { data: eventData }, { data: uncovered }, types] = await Promise.all([
     supabase
       .from("tickets")
       .select(
@@ -61,6 +62,7 @@ export default async function ManagerDashboard() {
       .order("created_at", { ascending: false })
       .limit(12),
     supabase.from("stores").select("id, name").is("area_rep_id", null).order("name"),
+    getProductTypes(),
   ]);
   const rows = (ticketData ?? []) as unknown as Row[];
   const events = (eventData ?? []) as unknown as EventRow[];
@@ -152,8 +154,8 @@ export default async function ManagerDashboard() {
           <CardHeader title="Returns by product type" subtitle="All time" />
           <div className="p-5">
             <BarList
-              items={(Object.keys(CATEGORY_LABEL) as ProductCategory[])
-                .map((c) => ({ label: CATEGORY_LABEL[c] + "s", value: byCategory.get(c) ?? 0 }))
+              items={types
+                .map((t) => ({ label: t.label + "s", value: byCategory.get(t.key) ?? 0 }))
                 .sort((a, b) => b.value - a.value)}
             />
           </div>

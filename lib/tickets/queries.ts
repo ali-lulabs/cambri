@@ -1,5 +1,7 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import type { Dispatcher, TicketEvent, TicketFull } from "@/lib/types";
+import { DEFAULT_PRODUCT_TYPES } from "@/lib/tickets/status";
+import type { Dispatcher, ProductType, TicketEvent, TicketFull } from "@/lib/types";
 
 const TICKET_SELECT = `*,
   store:stores(*, area_rep:profiles!stores_area_rep_id_fkey(full_name)),
@@ -32,6 +34,13 @@ export async function getActiveDispatchers(): Promise<Dispatcher[]> {
   const { data } = await supabase.from("dispatchers").select("*").eq("active", true).order("name");
   return (data ?? []) as Dispatcher[];
 }
+
+/** All product types, A to Z. Falls back to the built-in three if the table isn't there yet. */
+export const getProductTypes = cache(async (): Promise<ProductType[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("product_types").select("key, label").order("label");
+  return error || !data?.length ? DEFAULT_PRODUCT_TYPES : (data as ProductType[]);
+});
 
 /** List columns for queue/list views. */
 export const TICKET_LIST_SELECT = `id, ticket_no, status, serial_no, created_at, updated_at, store_manager_name,

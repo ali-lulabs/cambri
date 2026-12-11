@@ -1,4 +1,4 @@
-import type { TicketStatus } from "@/lib/types";
+import type { ProductType, TicketStatus } from "@/lib/types";
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   SUBMITTED: "Awaiting review",
@@ -71,4 +71,17 @@ export const QUEUE_TABS = [
   { key: "all", label: "All", statuses: [] },
 ] as const satisfies readonly { key: string; label: string; statuses: readonly TicketStatus[] }[];
 
-export const CATEGORY_LABEL = { fan: "Fan", microwave: "Microwave", blender: "Blender" } as const;
+/** The built-in product types; also the fallback before migration 0006 is run. */
+export const DEFAULT_PRODUCT_TYPES: ProductType[] = [
+  { key: "fan", label: "Fan" },
+  { key: "microwave", label: "Microwave" },
+  { key: "blender", label: "Blender" },
+];
+
+/** Display name of a product type. Unknown keys are shown readably ("air_cooler" -> "Air cooler"). */
+export function typeLabel(key: string, types: ProductType[] = DEFAULT_PRODUCT_TYPES) {
+  const found = types.find((t) => t.key === key);
+  if (found) return found.label;
+  const words = key.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
