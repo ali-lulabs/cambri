@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/auth";
 import { can, cleanPermissions } from "@/lib/permissions";
-import type { Permission } from "@/lib/types";
+import type { Permission, ProductCategory } from "@/lib/types";
 import type { FormState } from "./auth";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -185,4 +185,50 @@ export async function setUserPermissions(_prev: FormState, f: FormData): Promise
   if (!data?.length) return { error: "Managers already have full access." };
   revalidatePath("/admin/users");
   return { ok: true, message: "Saved." };
+}
+
+export type QuickCreateResult = { error: string } | { id: string; label: string };
+
+/**
+ * Add a store from the new-ticket form and return it so it can be selected straight away.
+ * An area rep's new store is assigned to them, otherwise they couldn't log a ticket for it.
+ * That one self-assignment is done by the server, so "Add stores" alone is enough here.
+ */
+export async function quickCreateStore(input: { name: string; retailer: string; city: string }): Promise<QuickCreateResult> {
+  const p = await getProfile();
+  if (!p || !can(p, "stores.add")) return { error: "You don't have permission to add stores." };
+  if (p.role === "rep") return { error: "Add stores from the Stores & products page." };
+  const row = { name: input.name.trim(), retailer: input.retailer.trim(), city: input.city.trim() };
+  if (!row.name || !row.retailer || !row.city) return { error: "Name, retailer and city are required." };
+  // The database only lets users with "Assign area reps" set an area rep, so the
+  // self-assignment for an area rep goes through the service role (permission checked above).
+  const db = p.role === "area_rep" ? createAdminClient() : await createClient();
+  const { data, error } = await db
+    .from("stores")
+    .insert({ ...row, area_rep_id: p.role === "area_rep" ? p.id : null })
+    .select("id, name, city")
+    .single();
+  if (error || !data) return { error: friendly(error?.message ?? "Could not add the store.") };
+  revalidatePath("/admin/stores");
+  return { id: data.id, label: `${data.name} · ${data.city}` };
+}
+
+/** Add a product model from the new-ticket form and return it so it can be selected straight away. */
+export async function quickCreateProduct(input: { category: string; model_code: string; name: string }): Promise<QuickCreateResult> {
+  const p = await getProfile();
+  if (!p || !can(p, "products.add")) return { error: "You don't have permission to add products." };
+  const row = {
+    category: input.category as ProductCategory,
+    model_code: input.model_code.trim().toUpperCase(),
+    name: input.name.trim(),
+  };
+  if (!row.category || !row.model_code || !row.name) return { error: "Type, model code and name are required." };
+  const { data, error } = await (await createClient())
+    .from("product_models")
+    .insert(row)
+    .select("id, model_code, name")
+    .single();
+  if (error || !data) return { error: friendly(error?.message ?? "Could not add the product.") };
+  revalidatePath("/admin/products");
+  return { id: data.id, label: `${data.model_code} · ${data.name}` };
 }
