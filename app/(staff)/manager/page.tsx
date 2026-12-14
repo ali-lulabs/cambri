@@ -17,7 +17,8 @@ type Row = {
   created_at: string;
   closed_at: string | null;
   store: { name: string } | null;
-  product: { category: ProductCategory } | null;
+  /** One entry per product on the ticket. */
+  items: { product: { category: ProductCategory } | null }[] | null;
 };
 type EventRow = {
   id: number;
@@ -54,7 +55,7 @@ export default async function ManagerDashboard() {
     supabase
       .from("tickets")
       .select(
-        "status, created_at, closed_at, under_warranty, charge_amount, payment_received_at, store:stores(name), product:product_models(category)",
+        "status, created_at, closed_at, under_warranty, charge_amount, payment_received_at, store:stores(name), items:ticket_items(product:product_models(category))",
       ),
     supabase
       .from("ticket_events")
@@ -89,7 +90,11 @@ export default async function ManagerDashboard() {
 
   const byStep = countBy(open, (r) => r.status);
   const byStore = countBy(rows, (r) => r.store?.name ?? "Unknown");
-  const byCategory = countBy(rows, (r) => r.product?.category ?? "fan");
+  // Counted per product, so a ticket with three units adds three.
+  const byCategory = countBy(
+    rows.flatMap((r) => r.items ?? []),
+    (i) => i.product?.category ?? "fan",
+  );
 
   return (
     <>

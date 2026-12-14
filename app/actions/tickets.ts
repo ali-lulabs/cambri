@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMyStores, getProfile } from "@/lib/auth";
+import { MAX_TICKET_ITEMS } from "@/lib/tickets/status";
 import type { TicketStatus } from "@/lib/types";
 import type { FormState } from "./auth";
 
@@ -28,35 +29,37 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
   }
   if (!storeId) return { error: "You can't log complaints with this account." };
 
-  const product_model_id = text(formData, "product_model_id");
-  const serial_no = text(formData, "serial_no").toUpperCase();
-  const issue_description = text(formData, "issue_description");
+  // One entry per product on the form; the three lists line up by position.
+  const all = (k: string) => formData.getAll(k).map((v) => String(v ?? "").trim());
+  const models = all("product_model_id");
+  const serials = all("serial_no");
+  const issues = all("issue_description");
+  const items = models.map((product_model_id, i) => ({
+    product_model_id,
+    serial_no: (serials[i] ?? "").toUpperCase(),
+    issue_description: issues[i] ?? "",
+  }));
   const store_manager_name = text(formData, "store_manager_name");
-  if (!product_model_id || !serial_no || !issue_description || !store_manager_name) {
-    return { error: "Please fill in every field." };
+  if (!items.length || !store_manager_name || items.some((it) => !it.product_model_id || !it.serial_no || !it.issue_description)) {
+    return { error: items.length > 1 ? "Please fill in every field for each product." : "Please fill in every field." };
   }
+  if (items.length > MAX_TICKET_ITEMS) return { error: `A ticket can hold up to ${MAX_TICKET_ITEMS} products.` };
 
+  // create_ticket() saves the ticket and all its products together, or nothing.
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .insert({
-      store_id: storeId,
-      product_model_id,
-      serial_no,
-      issue_description,
-      store_manager_name,
-      created_by: profile.id,
-    })
-    .select("id")
-    .single();
-  if (error || !data) return { error: error?.message ?? "Could not save the complaint." };
+  const { data: id, error } = await supabase.rpc("create_ticket", {
+    p_store_id: storeId,
+    p_store_manager_name: store_manager_name,
+    p_items: items,
+  });
+  if (error || !id) return { error: error?.message ?? "Could not save the complaint." };
 
   if (profile.role === "rep") {
     revalidatePath("/rep");
-    redirect(`/rep/tickets/${data.id}?created=1`);
+    redirect(`/rep/tickets/${id}?created=1`);
   }
   revalidatePath("/support");
-  redirect(`/support/tickets/${data.id}?created=1`);
+  redirect(`/support/tickets/${id}?created=1`);
 }
 
 /** Support moves a ticket to its next step. Rules live in the transition_ticket() DB function. */
@@ -78,11 +81,15 @@ export async function transitionTicket(_prev: FormState, formData: FormData): Pr
   return { ok: true };
 }
 
-function parseCharge(formData: FormData): { under_warranty: boolean | null; amount: number | null; error?: string } {
-  const w = text(formData, "warranty");
-  if (w !== "yes" && w !== "no") return { under_warranty: null, amount: null, error: "Choose whether the unit is under warranty." };
+/**
+ * Reads one product's warranty choice. Field names end in the product's id
+ * (warranty_<id>, charge_amount_<id>), so one form can carry several products.
+ */
+function parseCharge(formData: FormData, itemId: string): { under_warranty: boolean | null; amount: number | null; error?: string } {
+  const w = text(formData, `warranty_${itemId}`);
+  if (w !== "yes" && w !== "no") return { under_warranty: null, amount: null, error: "Choose whether each unit is under warranty." };
   if (w === "yes") return { under_warranty: true, amount: null };
-  const amount = Number(text(formData, "charge_amount").replace(/[,\s]/g, "").replace(/^rs\.?/i, ""));
+  const amount = Number(text(formData, `charge_amount_${itemId}`).replace(/[,\s]/g, "").replace(/^rs\.?/i, ""));
   if (!Number.isFinite(amount) || amount <= 0) return { under_warranty: false, amount: null, error: "Enter the amount to charge the customer." };
   return { under_warranty: false, amount: Math.round(amount * 100) / 100 };
 }
@@ -93,19 +100,25 @@ function revalidateTicket(ticketId: string) {
   revalidatePath("/manager");
 }
 
-/** Approve with a warranty decision (and charge if out of warranty). */
+/** Approve with a warranty decision (and charge if out of warranty) for every product. */
 export async function approveTicket(_prev: FormState, formData: FormData): Promise<FormState> {
   const ticketId = text(formData, "ticket_id");
-  const charge = parseCharge(formData);
-  if (charge.error) return { error: charge.error };
+  const itemIds = formData.getAll("item_id").map(String);
+  if (!itemIds.length) return { error: "This ticket has no products." };
+  // Check every product first, so nothing is saved when one is incomplete.
+  const charges = itemIds.map((id) => ({ id, ...parseCharge(formData, id) }));
+  const bad = charges.find((c) => c.error);
+  if (bad) return { error: bad.error };
 
   const supabase = await createClient();
-  const { error: chargeErr } = await supabase.rpc("set_ticket_charge", {
-    p_ticket_id: ticketId,
-    p_under_warranty: charge.under_warranty,
-    p_charge_amount: charge.amount,
-  });
-  if (chargeErr) return { error: chargeErr.message };
+  for (const c of charges) {
+    const { error: chargeErr } = await supabase.rpc("set_item_charge", {
+      p_item_id: c.id,
+      p_under_warranty: c.under_warranty,
+      p_charge_amount: c.amount,
+    });
+    if (chargeErr) return { error: chargeErr.message };
+  }
 
   const { error } = await supabase.rpc("transition_ticket", {
     p_ticket_id: ticketId,
@@ -118,15 +131,47 @@ export async function approveTicket(_prev: FormState, formData: FormData): Promi
   return { ok: true };
 }
 
-/** Change warranty / charge on an open ticket. */
+/** Record what happened to each product at the plant: repaired, or replaced with a new unit. */
+export async function recordOutcome(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ticketId = text(formData, "ticket_id");
+  const outcomes = formData.getAll("item_id").map((v) => {
+    const id = String(v);
+    return {
+      item_id: id,
+      resolution: text(formData, `resolution_${id}`),
+      replacement_serial: text(formData, `replacement_serial_${id}`).toUpperCase(),
+    };
+  });
+  if (!outcomes.length || outcomes.some((o) => o.resolution !== "repair" && o.resolution !== "replace")) {
+    return { error: "Choose repaired or replaced for each product." };
+  }
+  if (outcomes.some((o) => o.resolution === "replace" && !o.replacement_serial)) {
+    return { error: "Enter the new unit's serial number for each replaced product." };
+  }
+
+  const supabase = await createClient();
+  // The database sets the ticket to "Replaced" only when every product was replaced.
+  const { error } = await supabase.rpc("transition_ticket", {
+    p_ticket_id: ticketId,
+    p_to: "REPAIRED",
+    p_note: text(formData, "note") || null,
+    p_outcomes: outcomes,
+  });
+  if (error) return { error: error.message };
+  revalidateTicket(ticketId);
+  return { ok: true };
+}
+
+/** Change one product's warranty / charge on an open ticket. */
 export async function saveCharge(_prev: FormState, formData: FormData): Promise<FormState> {
   const ticketId = text(formData, "ticket_id");
-  const charge = parseCharge(formData);
+  const itemId = text(formData, "item_id");
+  const charge = parseCharge(formData, itemId);
   if (charge.error) return { error: charge.error };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_ticket_charge", {
-    p_ticket_id: ticketId,
+  const { error } = await supabase.rpc("set_item_charge", {
+    p_item_id: itemId,
     p_under_warranty: charge.under_warranty,
     p_charge_amount: charge.amount,
   });

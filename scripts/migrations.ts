@@ -25,6 +25,7 @@ const ALREADY_APPLIED: Record<string, string> = {
   "0005_user_permissions.sql": `select exists (select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'profiles' and column_name = 'permissions')`,
   "0006_product_types.sql": `select to_regclass('public.product_types') is not null`,
+  "0007_ticket_items.sql": `select to_regclass('public.ticket_items') is not null`,
 };
 
 export async function migrate(

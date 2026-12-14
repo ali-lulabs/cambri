@@ -86,12 +86,34 @@ export type Ticket = {
   charge_amount: number | null;
   payment_received_at: string | null;
   payment_received_by: string | null;
+  /** How many products are on the ticket (see ticket_items). */
+  item_count: number;
+};
+
+/**
+ * One product on a ticket. A ticket has one or more; the ticket's own product, serial,
+ * warranty and charge columns summarise them (first product, total charge).
+ */
+export type TicketItem = {
+  id: string;
+  ticket_id: string;
+  position: number;
+  product_model_id: string;
+  serial_no: string;
+  issue_description: string;
+  under_warranty: boolean | null;
+  charge_amount: number | null;
+  resolution: "repair" | "replace" | null;
+  replacement_serial_no: string | null;
+  product: ProductModel;
 };
 
 /** Ticket with related rows, as loaded by getTicket(). */
 export type TicketFull = Ticket & {
   store: Store & { area_rep: { full_name: string } | null };
   product: ProductModel;
+  /** Every product on the ticket, in the order they were entered. */
+  items: TicketItem[];
   pickup: Dispatcher | null;
   ret: Dispatcher | null;
   creator: { full_name: string } | null;

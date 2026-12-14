@@ -8,6 +8,7 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 import type { TicketStatus } from "@/lib/types";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ChargeBadge } from "@/components/ChargeBadge";
+import { MoreProducts } from "@/components/MoreProducts";
 import { TicketCard } from "@/components/TicketCard";
 import { Alert, Card, EmptyState, Input, PageHeader, cn } from "@/components/ui";
 
@@ -33,7 +34,7 @@ export default async function SupportQueue({ searchParams }: { searchParams: Pro
       let query = supabase.from("tickets").select(TICKET_LIST_SELECT).order("updated_at", { ascending: tabKey === "review" });
       if (tab.statuses.length) query = query.in("status", tab.statuses as unknown as TicketStatus[]);
       if (tabKey === "unpaid") query = query.eq("under_warranty", false).is("payment_received_at", null).neq("status", "REJECTED");
-      if (q) query = query.or(`ticket_no.ilike.%${q}%,serial_no.ilike.%${q}%`);
+      if (q) query = query.or(`ticket_no.ilike.%${q}%,all_serials.ilike.%${q}%`);
       return query.limit(200);
     })(),
   ]);
@@ -145,7 +146,10 @@ export default async function SupportQueue({ searchParams }: { searchParams: Pro
                       </Link>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-slate-900">{t.product?.name}</p>
+                      <p className="text-slate-900">
+                        {t.product?.name}
+                        <MoreProducts count={t.item_count} />
+                      </p>
                       <p className="font-mono text-xs text-slate-500">{t.serial_no}</p>
                     </td>
                     <td className="px-4 py-3 text-slate-700">{t.store?.name}</td>

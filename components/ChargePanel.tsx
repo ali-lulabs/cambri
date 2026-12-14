@@ -8,57 +8,79 @@ import { Alert, Button } from "./ui";
 import { SubmitButton } from "./SubmitButton";
 import { WarrantyFields } from "./WarrantyFields";
 
-/** Warranty decision, charge and payment for an approved ticket. */
+/** Warranty decision and charge per product, plus one payment for the ticket's total. */
 export function ChargePanel({ ticket, editable }: { ticket: TicketFull; editable: boolean }) {
-  // Remount when the saved values change so the form resets.
-  return (
-    <Inner
-      key={`${ticket.under_warranty}-${ticket.charge_amount}-${ticket.payment_received_at}`}
-      ticket={ticket}
-      editable={editable}
-    />
-  );
+  // Remount when the saved values change so the forms reset.
+  const sig = ticket.items.map((i) => `${i.under_warranty}:${i.charge_amount}`).join("|");
+  return <Inner key={`${sig}-${ticket.payment_received_at}`} ticket={ticket} editable={editable} />;
 }
 
 /** editable = store's area rep or a manager; support sees it read-only. */
 function Inner({ ticket: t, editable }: { ticket: TicketFull; editable: boolean }) {
   const open = t.status !== "DELIVERED" && t.status !== "REJECTED" && editable;
-  const [editing, setEditing] = useState(false);
+  // Id of the product being edited, if any.
+  const [editing, setEditing] = useState<string | null>(null);
   const [saveState, saveAction] = useActionState(saveCharge, undefined);
   const [payState, payAction] = useActionState(setPayment, undefined);
   const paid = !!t.payment_received_at;
+  const many = t.items.length > 1;
 
   return (
     <div className="space-y-4 p-5">
-      {!editing ? (
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-slate-500">{t.under_warranty ? "Under warranty" : "Out of warranty"}</p>
-            <p className="text-2xl font-semibold tabular-nums text-slate-900">
-              {t.under_warranty ? "No charge" : fmtRs(t.charge_amount)}
-            </p>
-          </div>
-          {open && (
-            <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-              Change
-            </Button>
-          )}
-        </div>
-      ) : (
-        <form action={saveAction} className="space-y-3">
-          <input type="hidden" name="ticket_id" value={t.id} />
-          {saveState?.error && <Alert>{saveState.error}</Alert>}
-          <WarrantyFields defaultWarranty={t.under_warranty} defaultAmount={t.charge_amount} />
-          <div className="flex gap-2">
-            <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-            <SubmitButton className="flex-1">Save</SubmitButton>
-          </div>
-        </form>
-      )}
+      <div>
+        <p className="text-sm text-slate-500">
+          {t.under_warranty === false ? (many ? "Total to charge" : "Out of warranty") : t.under_warranty ? "Under warranty" : "Warranty not decided for every product"}
+        </p>
+        <p className="text-2xl font-semibold tabular-nums text-slate-900">{t.under_warranty === false ? fmtRs(t.charge_amount) : "No charge"}</p>
+      </div>
 
-      {t.under_warranty === false && !editing && (
+      <ul className={many ? "divide-y divide-slate-100 border-t border-slate-100" : ""}>
+        {t.items.map((it) => (
+          <li key={it.id} className={many ? "py-3" : ""}>
+            {editing === it.id ? (
+              <form action={saveAction} className="space-y-3">
+                <input type="hidden" name="ticket_id" value={t.id} />
+                <input type="hidden" name="item_id" value={it.id} />
+                {saveState?.error && <Alert>{saveState.error}</Alert>}
+                <WarrantyFields
+                  itemId={it.id}
+                  legend={many ? `${it.product.model_code} · ${it.serial_no}` : "Warranty"}
+                  defaultWarranty={it.under_warranty}
+                  defaultAmount={it.charge_amount}
+                />
+                <div className="flex gap-2">
+                  <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                  <SubmitButton className="flex-1">Save</SubmitButton>
+                </div>
+              </form>
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                {many ? (
+                  <div className="min-w-0 text-sm">
+                    <p className="truncate font-medium text-slate-900">
+                      {it.product.model_code} <span className="font-mono font-normal text-slate-500">· {it.serial_no}</span>
+                    </p>
+                    <p className="text-slate-600">
+                      {it.under_warranty === null ? "Not decided" : it.under_warranty ? "Under warranty · no charge" : `Out of warranty · ${fmtRs(it.charge_amount)}`}
+                    </p>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                {open && editing === null && (
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(it.id)} aria-label={many ? `Change warranty for ${it.serial_no}` : undefined}>
+                    Change
+                  </Button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {t.under_warranty === false && editing === null && (
         <div className="border-t border-slate-100 pt-4">
           {payState?.error && (
             <div className="mb-3">

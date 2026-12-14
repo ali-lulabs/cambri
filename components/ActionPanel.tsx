@@ -2,13 +2,20 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import { CheckCircle2, Clock } from "lucide-react";
-import { approveTicket, transitionTicket } from "@/app/actions/tickets";
+import { approveTicket, recordOutcome, transitionTicket } from "@/app/actions/tickets";
 import { WarrantyFields } from "./WarrantyFields";
-import type { Dispatcher, TicketStatus } from "@/lib/types";
-import { Alert, Button, Field, Input, Select, Textarea } from "./ui";
+import type { Dispatcher, TicketItem, TicketStatus } from "@/lib/types";
+import { Alert, Button, Field, Input, Select, Textarea, cn } from "./ui";
 import { SubmitButton } from "./SubmitButton";
 
-type Props = { ticketId: string; status: TicketStatus; dispatchers: Dispatcher[] };
+type Props = { ticketId: string; status: TicketStatus; dispatchers: Dispatcher[]; items: TicketItem[] };
+
+/** "F1 · SN123", used wherever a form asks something per product. */
+const itemLabel = (it: TicketItem) => (
+  <>
+    {it.product.model_code} <span className="font-mono font-normal text-slate-500">· {it.serial_no}</span>
+  </>
+);
 
 /**
  * Shows only the actions valid for the ticket's current step and the viewer's role:
@@ -19,6 +26,7 @@ export function ActionPanel({
   ticketId,
   status,
   dispatchers,
+  items,
   canReview,
   canLogistics,
   reviewer,
@@ -36,7 +44,7 @@ export function ActionPanel({
     );
   }
   // Remount on status change so stale errors/inputs are cleared.
-  return <Steps key={status} ticketId={ticketId} status={status} dispatchers={dispatchers} />;
+  return <Steps key={status} ticketId={ticketId} status={status} dispatchers={dispatchers} items={items} />;
 }
 
 function Waiting({ title, body }: { title: string; body: string }) {
@@ -51,13 +59,15 @@ function Waiting({ title, body }: { title: string; body: string }) {
   );
 }
 
-function Steps({ ticketId, status, dispatchers }: Props) {
+function Steps({ ticketId, status, dispatchers, items }: Props) {
   const [mode, setMode] = useState<"a" | "b">("a");
+  const many = items.length > 1;
+  const units = many ? "units" : "unit";
 
   switch (status) {
     case "SUBMITTED":
       return mode === "a" ? (
-        <ApproveForm ticketId={ticketId}>
+        <ApproveForm ticketId={ticketId} items={items}>
           <div className="flex gap-2">
             <SubmitButton variant="success" className="flex-1" pendingText="Approving…">
               Approve
@@ -94,7 +104,7 @@ function Steps({ ticketId, status, dispatchers }: Props) {
 
     case "PICKUP_SCHEDULED":
       return (
-        <StepForm ticketId={ticketId} to="PICKED_UP" title="Pickup in progress" help="Mark it collected once the dispatcher has the unit.">
+        <StepForm ticketId={ticketId} to="PICKED_UP" title="Pickup in progress" help={`Mark it collected once the dispatcher has the ${units}.`}>
           <NoteField placeholder="Optional note" />
           <SubmitButton className="w-full">Mark collected from store</SubmitButton>
         </StepForm>
@@ -102,43 +112,14 @@ function Steps({ ticketId, status, dispatchers }: Props) {
 
     case "PICKED_UP":
       return (
-        <StepForm ticketId={ticketId} to="RECEIVED_AT_PLANT" title="In transit to plant" help="Confirm when the unit arrives at the plant.">
+        <StepForm ticketId={ticketId} to="RECEIVED_AT_PLANT" title="In transit to plant" help={`Confirm when the ${units} ${many ? "arrive" : "arrives"} at the plant.`}>
           <NoteField placeholder="Optional note, e.g. bay number" />
           <SubmitButton className="w-full">Mark received at plant</SubmitButton>
         </StepForm>
       );
 
     case "RECEIVED_AT_PLANT":
-      return (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-sm font-medium">
-            {(["a", "b"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={mode === m ? "rounded-md bg-white py-1.5 shadow-sm" : "py-1.5 text-slate-600"}
-              >
-                {m === "a" ? "Repaired" : "Replaced"}
-              </button>
-            ))}
-          </div>
-          {mode === "a" ? (
-            <StepForm ticketId={ticketId} to="REPAIRED" title="Record repair" help="The same unit goes back to the store.">
-              <NoteField label="What was fixed?" placeholder="e.g. Replaced motor capacitor, tested OK" />
-              <SubmitButton className="w-full">Mark repaired</SubmitButton>
-            </StepForm>
-          ) : (
-            <StepForm ticketId={ticketId} to="REPLACED" title="Record replacement" help="A new unit goes back to the store.">
-              <Field label="New unit serial no." htmlFor="replacement_serial">
-                <Input id="replacement_serial" name="replacement_serial" required className="font-mono uppercase" autoComplete="off" />
-              </Field>
-              <NoteField placeholder="Optional note, e.g. why not repairable" />
-              <SubmitButton className="w-full">Mark replaced</SubmitButton>
-            </StepForm>
-          )}
-        </div>
-      );
+      return <OutcomeForm ticketId={ticketId} items={items} />;
 
     case "REPAIRED":
     case "REPLACED":
@@ -154,7 +135,7 @@ function Steps({ ticketId, status, dispatchers }: Props) {
 
     case "RETURN_SCHEDULED":
       return (
-        <StepForm ticketId={ticketId} to="DELIVERED" title="Out for return" help="Close the ticket once the store has the unit.">
+        <StepForm ticketId={ticketId} to="DELIVERED" title="Out for return" help={`Close the ticket once the store has the ${units}.`}>
           <NoteField placeholder="Optional note, e.g. received by" />
           <SubmitButton variant="success" className="w-full">
             Mark delivered to store
@@ -200,19 +181,93 @@ function StepForm({
   );
 }
 
-function ApproveForm({ ticketId, children }: { ticketId: string; children: ReactNode }) {
+function ApproveForm({ ticketId, items, children }: { ticketId: string; items: TicketItem[]; children: ReactNode }) {
   const [state, action] = useActionState(approveTicket, undefined);
+  const many = items.length > 1;
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="ticket_id" value={ticketId} />
       <div>
         <p className="font-medium text-slate-900">Review this request</p>
-        <p className="text-sm text-slate-500">Approve to arrange a pickup from the store.</p>
+        <p className="text-sm text-slate-500">
+          {many ? `Set the warranty for each of the ${items.length} products, then approve to arrange a pickup.` : "Approve to arrange a pickup from the store."}
+        </p>
       </div>
       {state?.error && <Alert>{state.error}</Alert>}
-      <WarrantyFields />
+      {items.map((it) => (
+        <div key={it.id} className={cn(many && "rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200")}>
+          <input type="hidden" name="item_id" value={it.id} />
+          <WarrantyFields itemId={it.id} legend={many ? itemLabel(it) : "Warranty"} autoFocus={!many} />
+        </div>
+      ))}
       <NoteField placeholder="Optional note, e.g. invoice checked" />
       {children}
+    </form>
+  );
+}
+
+/** Plant step: each product is either repaired or replaced with a new unit. */
+function OutcomeForm({ ticketId, items }: { ticketId: string; items: TicketItem[] }) {
+  const [state, action] = useActionState(recordOutcome, undefined);
+  const [choice, setChoice] = useState<Record<string, "repair" | "replace">>({});
+  const [serial, setSerial] = useState<Record<string, string>>({});
+  const many = items.length > 1;
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="ticket_id" value={ticketId} />
+      <div>
+        <p className="font-medium text-slate-900">Record the result</p>
+        <p className="text-sm text-slate-500">
+          {many ? "Choose what happened to each product. Repaired units and new units go back together." : "Repaired: the same unit goes back. Replaced: a new unit goes back."}
+        </p>
+      </div>
+      {state?.error && <Alert>{state.error}</Alert>}
+      {items.map((it) => {
+        const c = choice[it.id] ?? null;
+        return (
+          <fieldset key={it.id} className={cn("space-y-3", many && "rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200")}>
+            <input type="hidden" name="item_id" value={it.id} />
+            {many && <legend className="float-left mb-2 text-sm font-medium text-slate-900">{itemLabel(it)}</legend>}
+            <div className="clear-both grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-sm font-medium">
+              {(["repair", "replace"] as const).map((v) => (
+                <label
+                  key={v}
+                  className={cn(
+                    "cursor-pointer rounded-md py-1.5 text-center has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500",
+                    c === v ? "bg-white shadow-sm" : "text-slate-600",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`resolution_${it.id}`}
+                    value={v}
+                    required
+                    checked={c === v}
+                    onChange={() => setChoice((s) => ({ ...s, [it.id]: v }))}
+                    className="sr-only"
+                  />
+                  {v === "repair" ? "Repaired" : "Replaced"}
+                </label>
+              ))}
+            </div>
+            {c === "replace" && (
+              <Field label="New unit serial no." htmlFor={`replacement_serial_${it.id}`}>
+                <Input
+                  id={`replacement_serial_${it.id}`}
+                  name={`replacement_serial_${it.id}`}
+                  required
+                  className="font-mono uppercase"
+                  autoComplete="off"
+                  value={serial[it.id] ?? ""}
+                  onChange={(e) => setSerial((s) => ({ ...s, [it.id]: e.target.value }))}
+                />
+              </Field>
+            )}
+          </fieldset>
+        );
+      })}
+      <NoteField label={many ? "Note" : "What was done?"} placeholder="e.g. Replaced motor capacitor, tested OK" />
+      <SubmitButton className="w-full">{many ? "Save results" : "Save result"}</SubmitButton>
     </form>
   );
 }
