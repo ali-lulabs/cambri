@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { needsAttention, statsByModel } from "@/lib/insights/products";
+import { getAllModels, getClaims } from "@/lib/insights/queries";
 import { createClient } from "@/lib/supabase/server";
 import { getProductTypes } from "@/lib/tickets/queries";
 import { EVENT_LABEL, STATUS_LABEL, isClosed } from "@/lib/tickets/status";
 import { fmtRs, timeAgo } from "@/lib/format";
 import type { ProductCategory, Role, TicketStatus } from "@/lib/types";
 import { BarList } from "@/components/BarList";
+import { ProductAttention } from "@/components/ProductAttention";
 import { StatTile } from "@/components/StatTile";
 import { Alert, Card, CardHeader, PageHeader } from "@/components/ui";
 
@@ -51,7 +54,7 @@ function countBy<T>(rows: T[], key: (r: T) => string) {
 export default async function ManagerDashboard() {
   await requireRole(["manager"]);
   const supabase = await createClient();
-  const [{ data: ticketData }, { data: eventData }, { data: uncovered }, types] = await Promise.all([
+  const [{ data: ticketData }, { data: eventData }, { data: uncovered }, types, claims, models] = await Promise.all([
     supabase
       .from("tickets")
       .select(
@@ -64,6 +67,8 @@ export default async function ManagerDashboard() {
       .limit(12),
     supabase.from("stores").select("id, name").is("area_rep_id", null).order("name"),
     getProductTypes(),
+    getClaims(),
+    getAllModels(),
   ]);
   const rows = (ticketData ?? []) as unknown as Row[];
   const events = (eventData ?? []) as unknown as EventRow[];
@@ -95,6 +100,15 @@ export default async function ManagerDashboard() {
     rows.flatMap((r) => r.items ?? []),
     (i) => i.product?.category ?? "fan",
   );
+
+  // Product insights: which models come back under warranty, and which of them stand out.
+  const modelById = new Map(models.map((m) => [m.id, m]));
+  const productStats = statsByModel(claims, now);
+  const flagged = needsAttention(productStats.values()).filter((s) => modelById.has(s.modelId));
+  const topClaimed = [...productStats.values()]
+    .filter((s) => s.last90 > 0 && modelById.has(s.modelId))
+    .sort((a, b) => b.last90 - a.last90 || b.total - a.total)
+    .slice(0, 6);
 
   return (
     <>
@@ -166,6 +180,8 @@ export default async function ManagerDashboard() {
           </div>
         </Card>
       </div>
+
+      <ProductAttention flagged={flagged} topClaimed={topClaimed} models={modelById} hasClaims={claims.length > 0} />
 
       <Card className="mt-6">
         <CardHeader title="Recent activity" subtitle="Latest steps across all tickets" />

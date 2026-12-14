@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ClipboardList, Inbox, PlusCircle, Settings } from "lucide-react";
+import { BarChart3, ClipboardList, Inbox, PackageSearch, PlusCircle, Settings } from "lucide-react";
 import { cn } from "@/components/ui";
 import type { Role } from "@/lib/types";
 
@@ -10,6 +10,7 @@ const ITEMS = [
   { href: "/support", label: "Ticket queue", icon: Inbox, roles: ["area_rep", "support", "manager"] },
   { href: "/support/new", label: "New ticket", icon: PlusCircle, roles: ["area_rep", "manager"] },
   { href: "/manager", label: "Dashboard", icon: BarChart3, roles: ["manager"] },
+  { href: "/manager/products", label: "Product insights", icon: PackageSearch, roles: ["manager"] },
   // Store reps only get here when a manager gave them admin rights.
   { href: "/rep", label: "My tickets", icon: ClipboardList, roles: ["rep"] },
 ] as const;
