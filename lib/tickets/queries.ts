@@ -6,6 +6,7 @@ import type { Dispatcher, ProductType, TicketEvent, TicketFull } from "@/lib/typ
 const TICKET_SELECT = `*,
   store:stores(*, area_rep:profiles!stores_area_rep_id_fkey(full_name)),
   product:product_models(*),
+  items:ticket_items(*, product:product_models(*)),
   pickup:dispatchers!tickets_pickup_dispatcher_id_fkey(*),
   ret:dispatchers!tickets_return_dispatcher_id_fkey(*),
   creator:profiles!tickets_created_by_fkey(full_name),
@@ -26,7 +27,9 @@ export async function getTicket(id: string): Promise<{ ticket: TicketFull; event
       .order("id", { ascending: true }),
   ]);
   if (!ticket) return null;
-  return { ticket: ticket as unknown as TicketFull, events: (events ?? []) as unknown as TicketEvent[] };
+  const full = ticket as unknown as TicketFull;
+  full.items = [...(full.items ?? [])].sort((a, b) => a.position - b.position);
+  return { ticket: full, events: (events ?? []) as unknown as TicketEvent[] };
 }
 
 export async function getActiveDispatchers(): Promise<Dispatcher[]> {
@@ -43,7 +46,7 @@ export const getProductTypes = cache(async (): Promise<ProductType[]> => {
 });
 
 /** List columns for queue/list views. */
-export const TICKET_LIST_SELECT = `id, ticket_no, status, serial_no, created_at, updated_at, store_manager_name,
+export const TICKET_LIST_SELECT = `id, ticket_no, status, serial_no, item_count, created_at, updated_at, store_manager_name,
   under_warranty, charge_amount, payment_received_at,
   store:stores(name), product:product_models(name, model_code, category)`;
 
@@ -52,6 +55,8 @@ export type TicketListRow = {
   ticket_no: string;
   status: TicketFull["status"];
   serial_no: string;
+  /** Products on the ticket; `product` and `serial_no` are the first one. */
+  item_count: number;
   created_at: string;
   updated_at: string;
   store_manager_name: string;

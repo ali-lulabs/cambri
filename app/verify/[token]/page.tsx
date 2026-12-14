@@ -24,6 +24,15 @@ type VerifyRow = {
   updated_at: string;
 };
 
+type VerifyItem = {
+  position: number;
+  product_name: string;
+  model_code: string;
+  serial_no: string;
+  resolution: "repair" | "replace" | null;
+  replacement_serial_no: string | null;
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata = { title: "Verify slip" };
@@ -32,12 +41,19 @@ export const metadata = { title: "Verify slip" };
 export default async function VerifyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let row: VerifyRow | null = null;
+  let items: VerifyItem[] = [];
   if (UUID.test(token)) {
     const supabase = await createClient();
     const { data } = await supabase.rpc("get_ticket_by_token", { p_token: token });
     row = ((data as VerifyRow[] | null) ?? [])[0] ?? null;
+    if (row) {
+      // Every product on the ticket; the slip lists the same ones.
+      const res = await supabase.rpc("get_ticket_items_by_token", { p_token: token });
+      items = (res.data as VerifyItem[] | null) ?? [];
+    }
   }
 
+  const many = items.length > 1;
   const dispatcherNow =
     row && (["RETURN_SCHEDULED", "DELIVERED"] as TicketStatus[]).includes(row.status)
       ? { label: "Return dispatcher", name: row.return_dispatcher, vehicle: row.return_vehicle }
@@ -69,20 +85,36 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-sm text-slate-500">{row.ticket_no}</p>
-                <p className="text-lg font-semibold text-slate-900">{row.product_name}</p>
+                <p className="text-lg font-semibold text-slate-900">{many ? `${items.length} products` : row.product_name}</p>
               </div>
               <StatusBadge status={row.status} />
             </div>
             <StageProgress status={row.status} />
             <dl className="divide-y divide-slate-100 text-sm">
-              <Item label="Model">{row.model_code}</Item>
-              <Item label="Serial no.">
-                <span className="font-mono">{row.serial_no}</span>
-              </Item>
-              {row.replacement_serial_no && (
-                <Item label="Replacement serial">
-                  <span className="font-mono">{row.replacement_serial_no}</span>
-                </Item>
+              {many ? (
+                items.map((it, i) => (
+                  <Item key={it.position} label={`Product ${i + 1}`}>
+                    {it.model_code}
+                    <span className="block font-mono text-xs text-slate-600">{it.serial_no}</span>
+                    {it.replacement_serial_no && (
+                      <span className="block text-xs text-slate-500">
+                        Replaced with <span className="font-mono">{it.replacement_serial_no}</span>
+                      </span>
+                    )}
+                  </Item>
+                ))
+              ) : (
+                <>
+                  <Item label="Model">{row.model_code}</Item>
+                  <Item label="Serial no.">
+                    <span className="font-mono">{row.serial_no}</span>
+                  </Item>
+                  {row.replacement_serial_no && (
+                    <Item label="Replacement serial">
+                      <span className="font-mono">{row.replacement_serial_no}</span>
+                    </Item>
+                  )}
+                </>
               )}
               {dispatcherNow && (
                 <Item label={dispatcherNow.label}>

@@ -15,6 +15,7 @@ const s = StyleSheet.create({
   slipNo: { fontSize: 10, fontFamily: "Courier-Bold", textAlign: "right", marginTop: 3 },
   banner: { marginTop: 12, padding: 8, backgroundColor: "#eef5fb", borderRadius: 3, fontSize: 9, color: BRAND },
   section: { marginTop: 12 },
+  item: { marginBottom: 8 },
   sectionTitle: { fontSize: 8, fontFamily: "Helvetica-Bold", color: MUTED, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
   row: { flexDirection: "row", paddingVertical: 3, borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0" },
   label: { width: 110, color: MUTED },
@@ -52,6 +53,8 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
   const pickup = type === "pickup";
   const d = pickup ? t.pickup : t.ret;
   const issued = new Date(issuedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: TIME_ZONE });
+  const many = t.items.length > 1;
+  const replaced = t.items.filter((it) => it.resolution === "replace").length;
   const returningSerial = t.resolution === "replace" ? t.replacement_serial_no : t.serial_no;
 
   return (
@@ -72,10 +75,14 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
 
         <Text style={s.banner}>
           {pickup
-            ? "Please release the faulty unit below to the dispatcher named on this slip."
-            : t.resolution === "replace"
-              ? "A replacement unit is being delivered for the faulty unit collected earlier."
-              : "The repaired unit below is being returned to your store."}
+            ? many
+              ? `Please release the ${t.items.length} faulty units below to the dispatcher named on this slip.`
+              : "Please release the faulty unit below to the dispatcher named on this slip."
+            : many
+              ? `${t.items.length} units are being returned to your store: ${t.items.length - replaced} repaired, ${replaced} replaced with a new unit.`
+              : t.resolution === "replace"
+                ? "A replacement unit is being delivered for the faulty unit collected earlier."
+                : "The repaired unit below is being returned to your store."}
         </Text>
 
         <View style={s.twoCol}>
@@ -94,21 +101,45 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
           </View>
         </View>
 
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Product</Text>
-          <Row label="Model" value={`${t.product.model_code}  ${t.product.name}`} />
-          {pickup ? (
-            <Row label="Serial no. (collect)" value={t.serial_no} mono />
-          ) : (
-            <>
-              <Row label="Serial no. (delivered)" value={returningSerial} mono />
-              {t.resolution === "replace" && <Row label="Original serial no." value={t.serial_no} mono />}
-              <Row label="Resolution" value={t.resolution === "replace" ? "Replaced with new unit" : "Repaired"} />
-            </>
-          )}
-          <Row label="Reported fault" value={t.issue_description} />
-          <Row label="Reported by" value={`${t.store_manager_name} (store manager)`} />
-        </View>
+        {many ? (
+          <View style={s.section}>
+            <Text style={s.sectionTitle}>Products ({t.items.length})</Text>
+            {t.items.map((it, i) => (
+              <View key={it.id} style={s.item} wrap={false}>
+                <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                  {i + 1}. {it.product.model_code}  {it.product.name}
+                </Text>
+                {pickup ? (
+                  <Row label="Serial no. (collect)" value={it.serial_no} mono />
+                ) : (
+                  <>
+                    <Row label="Serial no. (delivered)" value={it.resolution === "replace" ? it.replacement_serial_no : it.serial_no} mono />
+                    {it.resolution === "replace" && <Row label="Original serial no." value={it.serial_no} mono />}
+                    <Row label="Resolution" value={it.resolution === "replace" ? "Replaced with new unit" : "Repaired"} />
+                  </>
+                )}
+                <Row label="Reported fault" value={it.issue_description} />
+              </View>
+            ))}
+            <Row label="Reported by" value={`${t.store_manager_name} (store manager)`} />
+          </View>
+        ) : (
+          <View style={s.section}>
+            <Text style={s.sectionTitle}>Product</Text>
+            <Row label="Model" value={`${t.product.model_code}  ${t.product.name}`} />
+            {pickup ? (
+              <Row label="Serial no. (collect)" value={t.serial_no} mono />
+            ) : (
+              <>
+                <Row label="Serial no. (delivered)" value={returningSerial} mono />
+                {t.resolution === "replace" && <Row label="Original serial no." value={t.serial_no} mono />}
+                <Row label="Resolution" value={t.resolution === "replace" ? "Replaced with new unit" : "Repaired"} />
+              </>
+            )}
+            <Row label="Reported fault" value={t.issue_description} />
+            <Row label="Reported by" value={`${t.store_manager_name} (store manager)`} />
+          </View>
+        )}
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Authorization</Text>
@@ -117,9 +148,13 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
             label="Warranty"
             value={
               t.under_warranty === false
-                ? `Out of warranty - customer charge ${fmtRs(t.charge_amount)}`
+                ? many
+                  ? `Total customer charge ${fmtRs(t.charge_amount)} (${t.items.filter((it) => it.under_warranty === false).length} of ${t.items.length} units out of warranty)`
+                  : `Out of warranty - customer charge ${fmtRs(t.charge_amount)}`
                 : t.under_warranty
-                  ? "Under warranty - no charge"
+                  ? many
+                    ? "All units under warranty - no charge"
+                    : "Under warranty - no charge"
                   : "-"
             }
           />

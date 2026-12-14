@@ -3,6 +3,7 @@ import type { TicketListRow } from "@/lib/tickets/queries";
 import { timeAgo } from "@/lib/format";
 import { StatusBadge } from "./StatusBadge";
 import { ChargeBadge } from "./ChargeBadge";
+import { MoreProducts } from "./MoreProducts";
 
 /** Compact ticket row for phone screens. */
 export function TicketCard({ t, href }: { t: TicketListRow; href: string }) {
@@ -14,7 +15,10 @@ export function TicketCard({ t, href }: { t: TicketListRow; href: string }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-mono text-xs text-slate-500">{t.ticket_no}</p>
-          <p className="mt-0.5 truncate font-medium text-slate-900">{t.product?.name}</p>
+          <p className="mt-0.5 truncate font-medium text-slate-900">
+            {t.product?.name}
+            <MoreProducts count={t.item_count} />
+          </p>
           <p className="truncate text-sm text-slate-500">S/N {t.serial_no}</p>
         </div>
         <StatusBadge status={t.status} />

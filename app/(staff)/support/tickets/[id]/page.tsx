@@ -58,7 +58,8 @@ export default async function SupportTicket({
             <StatusBadge status={ticket.status} />
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            {ticket.product.name} · {ticket.store.name} · logged {fmtDateTime(ticket.created_at)}
+            {ticket.product.name}
+            {ticket.items.length > 1 && ` and ${ticket.items.length - 1} more`} · {ticket.store.name} · logged {fmtDateTime(ticket.created_at)}
           </p>
         </div>
       </div>
@@ -87,6 +88,7 @@ export default async function SupportTicket({
             <ActionPanel
               ticketId={ticket.id}
               status={ticket.status}
+              items={ticket.items}
               dispatchers={dispatchers}
               canReview={canReview}
               canLogistics={canLogistics}

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getTicket } from "@/lib/tickets/queries";
 import { Alert, Card, CardHeader } from "@/components/ui";
+import { MoreProducts } from "@/components/MoreProducts";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StageProgress } from "@/components/StageProgress";
 import { TicketDetails } from "@/components/TicketDetails";
@@ -37,7 +38,10 @@ export default async function RepTicket({
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <p className="font-mono text-sm text-slate-500">{ticket.ticket_no}</p>
-            <h1 className="text-lg font-semibold text-slate-900">{ticket.product.name}</h1>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {ticket.product.name}
+              <MoreProducts count={ticket.items.length} />
+            </h1>
           </div>
           <StatusBadge status={ticket.status} />
         </div>

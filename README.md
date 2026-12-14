@@ -70,7 +70,7 @@ Demo logins (password `Demo1234!`):
 
 ## How it works
 
-- **Workflow rules live in the database.** The `transition_ticket()` function in the migration allows only valid next steps, requires a reason to reject, a dispatcher for pickups and returns, and a serial for replacements. It writes the audit event in the same transaction. The UI calls it from [`app/actions/tickets.ts`](app/actions/tickets.ts).
+- **Workflow rules live in the database.** The `transition_ticket()` function in the migration allows only valid next steps, requires a reason to reject, a dispatcher for pickups and returns, and a serial for replacements. It writes the audit event in the same transaction. A ticket can hold several products (`ticket_items`): each has its own serial number, fault, warranty, charge and result, while the ticket moves through the steps as one; `create_ticket()` saves a ticket and its products together. The UI calls it from [`app/actions/tickets.ts`](app/actions/tickets.ts).
 - **Access control is row-level security.** Reps can only read and create tickets for their own store. Only support and managers can change tickets. Only managers can edit reference data, unless a manager gives a user single permissions (add/delete stores, assign area reps, add or activate/deactivate products, add product types) on Admin → Users.
 - **Slips** are generated on demand by [`app/api/tickets/[id]/slip/route.tsx`](app/api/tickets/[id]/slip/route.tsx) using [`lib/pdf/Slip.tsx`](lib/pdf/Slip.tsx). The QR code links to `NEXT_PUBLIC_SITE_URL/verify/<token>`, a public, read-only page backed by the `get_ticket_by_token()` function, which exposes only a few fields.
 

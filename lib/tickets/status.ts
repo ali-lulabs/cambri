@@ -56,6 +56,9 @@ export function stageIndex(status: TicketStatus): number {
   return STAGES.findIndex((s) => (s.statuses as readonly TicketStatus[]).includes(status));
 }
 
+/** Most products one ticket can hold (also enforced by create_ticket() in the database). */
+export const MAX_TICKET_ITEMS = 20;
+
 export const CLOSED_STATUSES: TicketStatus[] = ["DELIVERED", "REJECTED"];
 export const isClosed = (s: TicketStatus) => CLOSED_STATUSES.includes(s);
 

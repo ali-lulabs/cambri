@@ -7,9 +7,16 @@ import { Input, cn } from "./ui";
 export function WarrantyFields({
   defaultWarranty = null,
   defaultAmount = null,
+  itemId,
+  legend = "Warranty",
+  autoFocus = true,
 }: {
   defaultWarranty?: boolean | null;
   defaultAmount?: number | null;
+  /** The product this choice is for; field names end in it so one form can hold several. */
+  itemId: string;
+  legend?: React.ReactNode;
+  autoFocus?: boolean;
 }) {
   const [choice, setChoice] = useState<"yes" | "no" | null>(
     defaultWarranty === null ? null : defaultWarranty ? "yes" : "no",
@@ -17,7 +24,7 @@ export function WarrantyFields({
 
   return (
     <fieldset className="space-y-3">
-      <legend className="mb-1.5 text-sm font-medium text-slate-700">Warranty</legend>
+      <legend className="mb-1.5 text-sm font-medium text-slate-700">{legend}</legend>
       <div className="grid grid-cols-2 gap-2">
         {(
           [
@@ -34,7 +41,7 @@ export function WarrantyFields({
           >
             <input
               type="radio"
-              name="warranty"
+              name={`warranty_${itemId}`}
               value={value}
               required
               checked={choice === value}
@@ -48,17 +55,17 @@ export function WarrantyFields({
       </div>
       {choice === "no" && (
         <div className="space-y-1.5">
-          <label htmlFor="charge_amount" className="block text-sm font-medium text-slate-700">
+          <label htmlFor={`charge_amount_${itemId}`} className="block text-sm font-medium text-slate-700">
             Amount to charge
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">Rs</span>
             <Input
-              id="charge_amount"
-              name="charge_amount"
+              id={`charge_amount_${itemId}`}
+              name={`charge_amount_${itemId}`}
               inputMode="decimal"
               required
-              autoFocus
+              autoFocus={autoFocus}
               defaultValue={defaultAmount ?? ""}
               placeholder="e.g. 2500"
               className="pl-9 tabular-nums"
