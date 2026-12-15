@@ -4,6 +4,7 @@ import { ChevronLeft, FileText } from "lucide-react";
 import { getActiveDispatchers, getTicket } from "@/lib/tickets/queries";
 import { STAFF_ROLES, requireRole } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
+import { canReviewAllStores } from "@/lib/permissions";
 import { ActionPanel } from "@/components/ActionPanel";
 import { ChargePanel } from "@/components/ChargePanel";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -28,9 +29,9 @@ export default async function SupportTicket({
   const { ticket, events } = result;
 
   // Mirrors the database rules in can_review_store() / is_staff().
-  const canReview = profile.role === "manager" || (profile.role === "area_rep" && ticket.store.area_rep_id === profile.id);
+  const canReview = canReviewAllStores(profile) || (profile.role === "area_rep" && ticket.store.area_rep_id === profile.id);
   const canLogistics = profile.role === "support" || profile.role === "manager";
-  const reviewer = ticket.store.area_rep ? `${ticket.store.area_rep.full_name} (area rep)` : "A manager";
+  const reviewer = ticket.store.area_rep ? `${ticket.store.area_rep.full_name} (area rep) or a manager` : "A manager";
 
   const slips = [
     ticket.pickup_dispatcher_id && { type: "pickup", label: "Pickup slip", who: ticket.pickup?.name },

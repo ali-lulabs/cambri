@@ -1,10 +1,16 @@
 import type { Permission, Profile } from "@/lib/types";
 
 /**
- * Admin actions a manager can hand to another user, one by one.
- * Mirrors has_perm() and the check constraint on profiles.permissions (migrations 0005, 0006).
+ * Extra rights a manager can hand to another user, one by one.
+ * Mirrors has_perm() and the check constraint on profiles.permissions (migrations 0005, 0006, 0008).
  */
-export const PERMISSIONS: { key: Permission; group: "Stores" | "Products"; label: string; description: string }[] = [
+export const PERMISSIONS: { key: Permission; group: "Tickets" | "Stores" | "Products"; label: string; description: string }[] = [
+  {
+    key: "tickets.review",
+    group: "Tickets",
+    label: "Review tickets",
+    description: "Can approve or reject tickets of every store and set warranty charges. For support and area reps.",
+  },
   { key: "stores.add", group: "Stores", label: "Add stores", description: "Can add new stores." },
   { key: "stores.delete", group: "Stores", label: "Delete stores", description: "Can remove stores that have no tickets or users." },
   {
@@ -28,7 +34,7 @@ export const PERMISSIONS: { key: Permission; group: "Stores" | "Products"; label
   },
 ];
 
-export const PERMISSION_GROUPS = ["Stores", "Products"] as const;
+export const PERMISSION_GROUPS = ["Tickets", "Stores", "Products"] as const;
 export const PERMISSION_LABEL = Object.fromEntries(PERMISSIONS.map((p) => [p.key, p.label])) as Record<Permission, string>;
 
 const KEYS = new Set<string>(PERMISSIONS.map((p) => p.key));
@@ -40,6 +46,14 @@ type Who = Pick<Profile, "role" | "permissions">;
 
 /** Managers can do everything; everyone else needs the permission. */
 export const can = (p: Who, key: Permission) => p.role === "manager" || (p.permissions ?? []).includes(key);
+
+/**
+ * May review tickets of every store: managers, and support or area reps who were given the permission.
+ * Store reps never review. Mirrors can_review_store() (migration 0008); an area rep also reviews
+ * the stores assigned to them, which the caller checks per store.
+ */
+export const canReviewAllStores = (p: Who) =>
+  p.role === "manager" || ((p.role === "support" || p.role === "area_rep") && (p.permissions ?? []).includes("tickets.review"));
 
 const canAny = (p: Who, prefix: "stores." | "products.") =>
   p.role === "manager" || (p.permissions ?? []).some((k) => k.startsWith(prefix));
