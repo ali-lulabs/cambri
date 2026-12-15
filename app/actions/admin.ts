@@ -117,6 +117,7 @@ export async function createUser(_prev: FormState, f: FormData): Promise<FormSta
   const store_id = text(f, "store_id") || null;
   // Managers already have every permission, so nothing is stored for them.
   const permissions = role === "manager" ? [] : cleanPermissions(f.getAll("permissions"));
+  if (role === "rep" && permissions.includes("tickets.review")) return { error: REP_CANNOT_REVIEW };
 
   if (!email || !full_name || !password || !role) return { error: "All fields are required." };
   if (!["rep", "area_rep", "support", "manager"].includes(role)) return { error: "Choose a valid role." };
@@ -193,11 +194,19 @@ export async function assignAreaRep(_prev: FormState, f: FormData): Promise<Form
   return { ok: true };
 }
 
+// A store rep approving their own store's requests would defeat the review. The database ignores it for them too.
+const REP_CANNOT_REVIEW = "Store reps can't review tickets. Give this to a support user or an area rep.";
+
 /** Replace the extra admin rights of one user (not a manager: they have them all). */
 export async function setUserPermissions(_prev: FormState, f: FormData): Promise<FormState> {
   await assertManager();
   const permissions = cleanPermissions(f.getAll("permissions"));
-  const { data, error } = await createAdminClient()
+  const admin = createAdminClient();
+  if (permissions.includes("tickets.review")) {
+    const { data: user } = await admin.from("profiles").select("role").eq("id", text(f, "id")).maybeSingle();
+    if (user?.role === "rep") return { error: REP_CANNOT_REVIEW };
+  }
+  const { data, error } = await admin
     .from("profiles")
     .update({ permissions })
     .eq("id", text(f, "id"))

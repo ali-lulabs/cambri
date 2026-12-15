@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { STAFF_ROLES, getMyStores, requireRole } from "@/lib/auth";
+import { canReviewAllStores } from "@/lib/permissions";
 import { TICKET_LIST_SELECT, type TicketListRow } from "@/lib/tickets/queries";
 import { QUEUE_TABS } from "@/lib/tickets/status";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -20,8 +21,11 @@ export default async function SupportQueue({ searchParams }: { searchParams: Pro
   const profile = await requireRole(STAFF_ROLES);
   const role = profile.role;
   // Support doesn't handle payments; area reps don't see the plant's queue first.
-  const tabs = QUEUE_TABS.filter((t) => t.key !== "unpaid" || role !== "support");
-  const defaultTab: TabKey = role === "support" ? "pickup" : "review";
+  // Reviews every store: a manager, or someone a manager gave the "Review tickets" permission.
+  // With it, support also sets charges and records payments.
+  const reviewsAll = canReviewAllStores(profile);
+  const tabs = QUEUE_TABS.filter((t) => t.key !== "unpaid" || role !== "support" || reviewsAll);
+  const defaultTab: TabKey = role === "support" && !reviewsAll ? "pickup" : "review";
   const tabKey = (tabs.some((t) => t.key === sp.tab) ? sp.tab : defaultTab) as TabKey;
   const tab = QUEUE_TABS.find((t) => t.key === tabKey)!;
   const q = (sp.q ?? "").trim().replace(/[%,()]/g, "");
@@ -60,13 +64,15 @@ export default async function SupportQueue({ searchParams }: { searchParams: Pro
         title="Ticket queue"
         subtitle={
           role === "area_rep"
-            ? `Your stores: ${myStores.map((s) => s.name).join(", ") || "none yet"}`
+            ? `${reviewsAll ? "You review tickets of all stores. " : ""}Your stores: ${myStores.map((s) => s.name).join(", ") || "none yet"}`
             : role === "support"
-              ? "All stores. Arrange pickups, record repairs and send units back."
+              ? reviewsAll
+                ? "All stores. Review new complaints, arrange pickups, record repairs and send units back."
+                :"All stores. Arrange pickups, record repairs and send units back."
               : "All stores. Review new complaints and follow each return."
         }
       />
-      {role === "area_rep" && myStores.length === 0 && (
+      {role === "area_rep" && !reviewsAll && myStores.length === 0 && (
         <div className="mb-4">
           <Alert tone="info">No stores are assigned to you yet. Ask a manager to assign your stores.</Alert>
         </div>

@@ -6,7 +6,8 @@ export type Permission =
   | "stores.assign_area_rep"
   | "products.add"
   | "products.toggle"
-  | "products.add_type";
+  | "products.add_type"
+  | "tickets.review";
 /** Key of a row in product_types (e.g. "fan"). Users with the permission can add more. */
 export type ProductCategory = string;
 export type ProductType = { key: string; label: string };
