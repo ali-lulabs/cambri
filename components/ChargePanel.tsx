@@ -7,11 +7,12 @@ import type { TicketFull } from "@/lib/types";
 import { Alert, Button } from "./ui";
 import { SubmitButton } from "./SubmitButton";
 import { WarrantyFields } from "./WarrantyFields";
+import { itemChargeText } from "./TicketDetails";
 
 /** Warranty decision and charge per product, plus one payment for the ticket's total. */
 export function ChargePanel({ ticket, editable }: { ticket: TicketFull; editable: boolean }) {
   // Remount when the saved values change so the forms reset.
-  const sig = ticket.items.map((i) => `${i.under_warranty}:${i.charge_amount}`).join("|");
+  const sig = ticket.items.map((i) => `${i.id}:${i.under_warranty}:${i.unit_charge}:${i.quantity}`).join("|");
   return <Inner key={`${sig}-${ticket.payment_received_at}`} ticket={ticket} editable={editable} />;
 }
 
@@ -23,7 +24,8 @@ function Inner({ ticket: t, editable }: { ticket: TicketFull; editable: boolean 
   const [saveState, saveAction] = useActionState(saveCharge, undefined);
   const [payState, payAction] = useActionState(setPayment, undefined);
   const paid = !!t.payment_received_at;
-  const many = t.items.length > 1;
+  // List each line when there are several, or one line with several units.
+  const many = t.items.length > 1 || (t.items[0]?.quantity ?? 1) > 1;
 
   return (
     <div className="space-y-4 p-5">
@@ -44,9 +46,10 @@ function Inner({ ticket: t, editable }: { ticket: TicketFull; editable: boolean 
                 {saveState?.error && <Alert>{saveState.error}</Alert>}
                 <WarrantyFields
                   itemId={it.id}
-                  legend={many ? `${it.product.model_code} · ${it.serial_no}` : "Warranty"}
+                  legend={many ? `${it.product.model_code} · ${it.serial_no}${(it.quantity ?? 1) > 1 ? ` · Qty ${it.quantity}` : ""}` : "Warranty"}
                   defaultWarranty={it.under_warranty}
-                  defaultAmount={it.charge_amount}
+                  defaultAmount={it.unit_charge}
+                  quantity={it.quantity ?? 1}
                 />
                 <div className="flex gap-2">
                   <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>
@@ -60,10 +63,10 @@ function Inner({ ticket: t, editable }: { ticket: TicketFull; editable: boolean 
                 {many ? (
                   <div className="min-w-0 text-sm">
                     <p className="truncate font-medium text-slate-900">
-                      {it.product.model_code} <span className="font-mono font-normal text-slate-500">· {it.serial_no}</span>
+                      {it.product.model_code} <span className="font-mono font-normal text-slate-500">· {it.serial_no}</span>{(it.quantity ?? 1) > 1 && <span className="font-normal text-slate-500"> · Qty {it.quantity}</span>}
                     </p>
                     <p className="text-slate-600">
-                      {it.under_warranty === null ? "Not decided" : it.under_warranty ? "Under warranty · no charge" : `Out of warranty · ${fmtRs(it.charge_amount)}`}
+                      {it.under_warranty === null ? "Not decided" : it.under_warranty ? "Under warranty · no charge" : itemChargeText(it)}
                     </p>
                   </div>
                 ) : (

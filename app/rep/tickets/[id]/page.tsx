@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Pencil } from "lucide-react";
+import { getProfile } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { getTicket } from "@/lib/tickets/queries";
-import { Alert, Card, CardHeader } from "@/components/ui";
+import { Alert, Card, CardHeader, buttonClass } from "@/components/ui";
 import { MoreProducts } from "@/components/MoreProducts";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StageProgress } from "@/components/StageProgress";
@@ -14,13 +16,14 @@ export default async function RepTicket({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; edited?: string }>;
 }) {
   const { id } = await params;
-  const { created } = await searchParams;
-  const result = await getTicket(id);
+  const { created, edited } = await searchParams;
+  const [result, profile] = await Promise.all([getTicket(id), getProfile()]);
   if (!result) notFound();
   const { ticket, events } = result;
+  const canEdit = !!profile && can(profile, "tickets.edit");
 
   return (
     <div className="space-y-4">
@@ -33,6 +36,7 @@ export default async function RepTicket({
           Complaint <strong>{ticket.ticket_no}</strong> submitted. Support has been notified on their dashboard.
         </Alert>
       )}
+      {edited && <Alert tone="success">Changes saved. They are listed under Activity.</Alert>}
 
       <Card className="p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -46,6 +50,11 @@ export default async function RepTicket({
           <StatusBadge status={ticket.status} />
         </div>
         <StageProgress status={ticket.status} />
+        {canEdit && (
+          <Link href={`/rep/tickets/${ticket.id}/edit`} className={buttonClass("secondary", "md", "mt-4 w-full")}>
+            <Pencil className="size-4" aria-hidden /> Edit ticket
+          </Link>
+        )}
       </Card>
 
       <Card>

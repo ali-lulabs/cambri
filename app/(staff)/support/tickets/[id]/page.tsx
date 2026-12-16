@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, FileText } from "lucide-react";
+import { ChevronLeft, FileText, Pencil } from "lucide-react";
 import { getActiveDispatchers, getTicket } from "@/lib/tickets/queries";
 import { STAFF_ROLES, requireRole } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
-import { canReviewAllStores } from "@/lib/permissions";
+import { can, canReviewAllStores } from "@/lib/permissions";
 import { ActionPanel } from "@/components/ActionPanel";
 import { ChargePanel } from "@/components/ChargePanel";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -18,10 +18,10 @@ export default async function SupportTicket({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; edited?: string }>;
 }) {
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, edited } = await searchParams;
   // Store reps with admin rights can enter the staff area, but use /rep for tickets.
   const profile = await requireRole(STAFF_ROLES);
   const [result, dispatchers] = await Promise.all([getTicket(id), getActiveDispatchers()]);
@@ -31,6 +31,7 @@ export default async function SupportTicket({
   // Mirrors the database rules in can_review_store() / is_staff().
   const canReview = canReviewAllStores(profile) || (profile.role === "area_rep" && ticket.store.area_rep_id === profile.id);
   const canLogistics = profile.role === "support" || profile.role === "manager";
+  const canEdit = can(profile, "tickets.edit");
   const reviewer = ticket.store.area_rep ? `${ticket.store.area_rep.full_name} (area rep) or a manager` : "A manager";
 
   const slips = [
@@ -51,6 +52,11 @@ export default async function SupportTicket({
           </Alert>
         </div>
       )}
+      {edited && (
+        <div className="mb-4">
+          <Alert tone="success">Changes saved. They are listed under Activity.</Alert>
+        </div>
+      )}
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -63,6 +69,11 @@ export default async function SupportTicket({
             {ticket.items.length > 1 && ` and ${ticket.items.length - 1} more`} · {ticket.store.name} · logged {fmtDateTime(ticket.created_at)}
           </p>
         </div>
+        {canEdit && (
+          <Link href={`/support/tickets/${ticket.id}/edit`} className={buttonClass("secondary", "md")}>
+            <Pencil className="size-4" aria-hidden /> Edit ticket
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
@@ -96,7 +107,8 @@ export default async function SupportTicket({
               reviewer={reviewer}
             />
           </Card>
-          {ticket.under_warranty !== null && (
+          {/* Also after an edit added a product that still needs a warranty decision. */}
+          {(ticket.under_warranty !== null || ticket.items.some((i) => i.under_warranty !== null)) && (
             <Card>
               <CardHeader title="Warranty & payment" />
               <ChargePanel ticket={ticket} editable={canReview} />

@@ -10,6 +10,7 @@ import { DeleteButton } from "@/components/DeleteButton";
 import { InlineSelectForm } from "@/components/InlineSelectForm";
 import { PermissionSelect } from "@/components/PermissionSelect";
 import { PermissionsEditor } from "@/components/PermissionsEditor";
+import { SetPasswordEditor } from "@/components/SetPasswordEditor";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Card, CardHeader, Field, Input, Select } from "@/components/ui";
 
@@ -83,8 +84,13 @@ export default async function UsersAdmin() {
                 )}
               </Td>
               <Td>
-                {u.id !== me.id && !off && (
-                  <DeleteButton action={deleteUser} id={u.id} confirmText={`Remove access for ${u.full_name}?`} />
+                {!off && (
+                  <div className="flex items-start gap-3">
+                    {u.id !== me.id && <SetPasswordEditor userId={u.id} name={u.full_name} />}
+                    {u.id !== me.id && (
+                      <DeleteButton action={deleteUser} id={u.id} confirmText={`Remove access for ${u.full_name}?`} />
+                    )}
+                  </div>
                 )}
               </Td>
             </tr>

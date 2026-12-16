@@ -1,7 +1,8 @@
 /**
  * Warranty-claim insights per product model, for managers.
  *
- * A "claim" is one unit on a ticket that was approved as under warranty.
+ * A "claim" is one product line on a ticket that was approved as under warranty; counts are in units
+ * (a line with quantity 3 counts 3).
  * Paid (out-of-warranty) repairs, rejected requests and requests still waiting
  * for review are not counted. Claims are dated by when the complaint was logged.
  */
@@ -12,6 +13,8 @@ export type Claim = {
   itemId: string;
   modelId: string;
   serial: string;
+  /** Units on the line. */
+  quantity: number;
   issue: string;
   resolution: "repair" | "replace" | null;
   ticketId: string;
@@ -87,15 +90,16 @@ export function statsByModel(claims: Claim[], now: number = Date.now()): Map<str
   const out = new Map<string, ModelStats>();
   for (const [modelId, list] of groups) {
     const age = (c: Claim) => now - new Date(c.at).getTime();
+    const units = (l: Claim[]) => l.reduce((sum, c) => sum + c.quantity, 0);
     const base = {
       modelId,
-      total: list.length,
-      last30: list.filter((c) => age(c) <= 30 * DAY).length,
-      prev30: list.filter((c) => age(c) > 30 * DAY && age(c) <= 60 * DAY).length,
-      last90: list.filter((c) => age(c) <= 90 * DAY).length,
-      repaired: list.filter((c) => c.resolution === "repair").length,
-      replaced: list.filter((c) => c.resolution === "replace").length,
-      open: list.filter((c) => c.status !== "DELIVERED" && c.status !== "REJECTED").length,
+      total: units(list),
+      last30: units(list.filter((c) => age(c) <= 30 * DAY)),
+      prev30: units(list.filter((c) => age(c) > 30 * DAY && age(c) <= 60 * DAY)),
+      last90: units(list.filter((c) => age(c) <= 90 * DAY)),
+      repaired: units(list.filter((c) => c.resolution === "repair")),
+      replaced: units(list.filter((c) => c.resolution === "replace")),
+      open: units(list.filter((c) => c.status !== "DELIVERED" && c.status !== "REJECTED")),
       stores: new Set(list.map((c) => c.store)).size,
       lastAt: list.reduce<string | null>((m, c) => (!m || c.at > m ? c.at : m), null),
     };
@@ -118,7 +122,7 @@ export function claimsByMonth(claims: Claim[], months = 6, now: number = Date.no
   const counts = new Map<string, number>();
   for (const c of claims) {
     const k = key.format(new Date(c.at));
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+    counts.set(k, (counts.get(k) ?? 0) + c.quantity);
   }
   const out: { label: string; value: number }[] = [];
   const d = new Date(now);
@@ -134,6 +138,6 @@ export function claimsByMonth(claims: Claim[], months = 6, now: number = Date.no
 /** How many claims came from each store, most first. */
 export function claimsByStore(claims: Claim[]) {
   const m = new Map<string, number>();
-  for (const c of claims) m.set(c.store, (m.get(c.store) ?? 0) + 1);
+  for (const c of claims) m.set(c.store, (m.get(c.store) ?? 0) + c.quantity);
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, value]) => ({ label, value }));
 }

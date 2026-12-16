@@ -62,6 +62,12 @@ export function ClaimList({ claims }: { claims: Claim[] }) {
                 <span>
                   S/N <span className="font-mono text-slate-700">{c.serial}</span>
                 </span>
+                {c.quantity > 1 && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="font-medium text-slate-700">{c.quantity} units</span>
+                  </>
+                )}
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 font-medium ring-1 ring-inset",

@@ -109,6 +109,7 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
                 <Text style={{ fontFamily: "Helvetica-Bold" }}>
                   {i + 1}. {it.product.model_code}  {it.product.name}
                 </Text>
+                <Row label="Quantity" value={String(it.quantity ?? 1)} />
                 {pickup ? (
                   <Row label="Serial no. (collect)" value={it.serial_no} mono />
                 ) : (
@@ -127,6 +128,7 @@ export function Slip({ type, ticket: t, company, qrDataUrl, verifyUrl, issuedAt,
           <View style={s.section}>
             <Text style={s.sectionTitle}>Product</Text>
             <Row label="Model" value={`${t.product.model_code}  ${t.product.name}`} />
+            <Row label="Quantity" value={String(t.items[0]?.quantity ?? 1)} />
             {pickup ? (
               <Row label="Serial no. (collect)" value={t.serial_no} mono />
             ) : (
