@@ -4,11 +4,71 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMyStores, getProfile } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { MAX_TICKET_ITEMS } from "@/lib/tickets/status";
 import type { TicketStatus } from "@/lib/types";
 import type { FormState } from "./auth";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
+type ItemInput = { id?: string; product_model_id: string; serial_no: string; issue_description: string; quantity: number };
+
+/**
+ * Reads the product lines of the complaint form. One entry per product; the lists
+ * (item_id, product_model_id, serial_no, quantity, issue_description) line up by position.
+ */
+function readItems(formData: FormData): { items: ItemInput[]; store_manager_name: string } | { error: string } {
+  const all = (k: string) => formData.getAll(k).map((v) => String(v ?? "").trim());
+  const ids = all("item_id");
+  const models = all("product_model_id");
+  const serials = all("serial_no");
+  const quantities = all("quantity");
+  const issues = all("issue_description");
+  const items = models.map((product_model_id, i) => ({
+    id: ids[i] || undefined,
+    product_model_id,
+    serial_no: (serials[i] ?? "").toUpperCase(),
+    issue_description: issues[i] ?? "",
+    quantity: Number(quantities[i] || "1"),
+  }));
+  const store_manager_name = text(formData, "store_manager_name");
+  if (!items.length || !store_manager_name || items.some((it) => !it.product_model_id || !it.serial_no || !it.issue_description)) {
+    return { error: items.length > 1 ? "Please fill in every field for each product." : "Please fill in every field." };
+  }
+  if (items.some((it) => !Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > 999)) {
+    return { error: "Quantity must be a whole number from 1 to 999." };
+  }
+  if (items.length > MAX_TICKET_ITEMS) return { error: `A ticket can hold up to ${MAX_TICKET_ITEMS} products.` };
+  return { items, store_manager_name };
+}
+
+/**
+ * Save changes to a ticket: store manager name and its products. Needs the "Edit tickets"
+ * permission; the update_ticket() database function checks it again and logs the edit.
+ */
+export async function updateTicket(_prev: FormState, formData: FormData): Promise<FormState> {
+  const profile = await getProfile();
+  if (!profile) return { error: "Please sign in again." };
+  if (!can(profile, "tickets.edit")) return { error: "You don't have permission to edit tickets." };
+  const ticketId = text(formData, "ticket_id");
+  const parsed = readItems(formData);
+  if ("error" in parsed) return { error: parsed.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_ticket", {
+    p_ticket_id: ticketId,
+    p_store_manager_name: parsed.store_manager_name,
+    p_items: parsed.items,
+  });
+  if (error) return { error: error.message };
+
+  revalidatePath(`/support/tickets/${ticketId}`);
+  revalidatePath(`/rep/tickets/${ticketId}`);
+  revalidatePath("/support");
+  revalidatePath("/rep");
+  revalidatePath("/manager");
+  redirect(`${profile.role === "rep" ? "/rep" : "/support"}/tickets/${ticketId}?edited=1`);
+}
 
 /**
  * Log a new complaint. Store reps log for their own store; area reps for any store
@@ -29,28 +89,16 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
   }
   if (!storeId) return { error: "You can't log complaints with this account." };
 
-  // One entry per product on the form; the three lists line up by position.
-  const all = (k: string) => formData.getAll(k).map((v) => String(v ?? "").trim());
-  const models = all("product_model_id");
-  const serials = all("serial_no");
-  const issues = all("issue_description");
-  const items = models.map((product_model_id, i) => ({
-    product_model_id,
-    serial_no: (serials[i] ?? "").toUpperCase(),
-    issue_description: issues[i] ?? "",
-  }));
-  const store_manager_name = text(formData, "store_manager_name");
-  if (!items.length || !store_manager_name || items.some((it) => !it.product_model_id || !it.serial_no || !it.issue_description)) {
-    return { error: items.length > 1 ? "Please fill in every field for each product." : "Please fill in every field." };
-  }
-  if (items.length > MAX_TICKET_ITEMS) return { error: `A ticket can hold up to ${MAX_TICKET_ITEMS} products.` };
+  const parsed = readItems(formData);
+  if ("error" in parsed) return { error: parsed.error };
 
   // create_ticket() saves the ticket and all its products together, or nothing.
   const supabase = await createClient();
   const { data: id, error } = await supabase.rpc("create_ticket", {
     p_store_id: storeId,
-    p_store_manager_name: store_manager_name,
-    p_items: items,
+    p_store_manager_name: parsed.store_manager_name,
+    // New tickets have no saved products yet, so no ids.
+    p_items: parsed.items.map((it) => ({ ...it, id: undefined })),
   });
   if (error || !id) return { error: error?.message ?? "Could not save the complaint." };
 

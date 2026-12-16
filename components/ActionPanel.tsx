@@ -14,6 +14,7 @@ type Props = { ticketId: string; status: TicketStatus; dispatchers: Dispatcher[]
 const itemLabel = (it: TicketItem) => (
   <>
     {it.product.model_code} <span className="font-mono font-normal text-slate-500">· {it.serial_no}</span>
+    {(it.quantity ?? 1) > 1 && <span className="font-normal text-slate-500"> · Qty {it.quantity}</span>}
   </>
 );
 
@@ -197,7 +198,14 @@ function ApproveForm({ ticketId, items, children }: { ticketId: string; items: T
       {items.map((it) => (
         <div key={it.id} className={cn(many && "rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-200")}>
           <input type="hidden" name="item_id" value={it.id} />
-          <WarrantyFields itemId={it.id} legend={many ? itemLabel(it) : "Warranty"} autoFocus={!many} />
+          <WarrantyFields
+            itemId={it.id}
+            legend={many ? itemLabel(it) : (it.quantity ?? 1) > 1 ? <>Warranty · Qty {it.quantity}</> : "Warranty"}
+            autoFocus={!many}
+            quantity={it.quantity ?? 1}
+            defaultWarranty={it.under_warranty}
+            defaultAmount={it.unit_charge}
+          />
         </div>
       ))}
       <NoteField placeholder="Optional note, e.g. invoice checked" />

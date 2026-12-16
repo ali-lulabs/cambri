@@ -21,7 +21,7 @@ type Row = {
   closed_at: string | null;
   store: { name: string } | null;
   /** One entry per product on the ticket. */
-  items: { product: { category: ProductCategory } | null }[] | null;
+  items: { quantity: number | null; product: { category: ProductCategory } | null }[] | null;
 };
 type EventRow = {
   id: number;
@@ -58,7 +58,7 @@ export default async function ManagerDashboard() {
     supabase
       .from("tickets")
       .select(
-        "status, created_at, closed_at, under_warranty, charge_amount, payment_received_at, store:stores(name), items:ticket_items(product:product_models(category))",
+        "status, created_at, closed_at, under_warranty, charge_amount, payment_received_at, store:stores(name), items:ticket_items(quantity, product:product_models(category))",
       ),
     supabase
       .from("ticket_events")
@@ -95,11 +95,12 @@ export default async function ManagerDashboard() {
 
   const byStep = countBy(open, (r) => r.status);
   const byStore = countBy(rows, (r) => r.store?.name ?? "Unknown");
-  // Counted per product, so a ticket with three units adds three.
-  const byCategory = countBy(
-    rows.flatMap((r) => r.items ?? []),
-    (i) => i.product?.category ?? "fan",
-  );
+  // Counted per unit, so a ticket with three units adds three.
+  const byCategory = new Map<string, number>();
+  for (const i of rows.flatMap((r) => r.items ?? [])) {
+    const k = i.product?.category ?? "fan";
+    byCategory.set(k, (byCategory.get(k) ?? 0) + (i.quantity ?? 1));
+  }
 
   // Product insights: which models come back under warranty, and which of them stand out.
   const modelById = new Map(models.map((m) => [m.id, m]));

@@ -29,6 +29,8 @@ type VerifyItem = {
   product_name: string;
   model_code: string;
   serial_no: string;
+  /** Missing before migration 0009. */
+  quantity?: number;
   resolution: "repair" | "replace" | null;
   replacement_serial_no: string | null;
 };
@@ -53,7 +55,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
     }
   }
 
-  const many = items.length > 1;
+  const many = items.length > 1 || (items[0]?.quantity ?? 1) > 1;
   const dispatcherNow =
     row && (["RETURN_SCHEDULED", "DELIVERED"] as TicketStatus[]).includes(row.status)
       ? { label: "Return dispatcher", name: row.return_dispatcher, vehicle: row.return_vehicle }
@@ -85,7 +87,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-sm text-slate-500">{row.ticket_no}</p>
-                <p className="text-lg font-semibold text-slate-900">{many ? `${items.length} products` : row.product_name}</p>
+                <p className="text-lg font-semibold text-slate-900">{items.length > 1 ? `${items.length} products` : row.product_name}</p>
               </div>
               <StatusBadge status={row.status} />
             </div>
@@ -95,6 +97,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
                 items.map((it, i) => (
                   <Item key={it.position} label={`Product ${i + 1}`}>
                     {it.model_code}
+                    {(it.quantity ?? 1) > 1 && <span className="text-slate-500"> · Qty {it.quantity}</span>}
                     <span className="block font-mono text-xs text-slate-600">{it.serial_no}</span>
                     {it.replacement_serial_no && (
                       <span className="block text-xs text-slate-500">

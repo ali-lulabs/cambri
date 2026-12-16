@@ -24,7 +24,7 @@ export function Timeline({ events }: { events: TicketEvent[] }) {
           <span
             className={cn(
               "mt-1.5 size-[11px] shrink-0 rounded-full ring-4 ring-white",
-              e.kind === "payment" ? "bg-emerald-500" : e.kind === "warranty" ? "bg-orange-400" : DOT[STATUS_TONE[e.to_status]],
+              e.kind === "payment" ? "bg-emerald-500" : e.kind === "warranty" ? "bg-orange-400" : e.kind === "edit" ? "bg-slate-400" : DOT[STATUS_TONE[e.to_status]],
             )}
             aria-hidden
           />

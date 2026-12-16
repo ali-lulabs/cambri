@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { STAFF_ROLES, getProfile, homeFor } from "@/lib/auth";
 import { adminLabelFor } from "@/lib/permissions";
@@ -23,7 +24,12 @@ export default async function StaffLayout({ children }: { children: React.ReactN
         <div className="border-t border-white/10 pt-4 text-sm">
           <p className="font-medium text-white">{profile.full_name}</p>
           <p className="mb-2 text-xs text-brand-100">{ROLE_LABEL[profile.role]}</p>
-          <SignOutButton className="text-brand-100" />
+          <div className="flex items-center gap-4">
+            <Link href="/account" className="text-sm font-medium text-brand-100 hover:underline">
+              Account
+            </Link>
+            <SignOutButton className="text-brand-100" />
+          </div>
         </div>
       </aside>
 
@@ -31,7 +37,12 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <header className="bg-brand-800 px-4 pb-2 pt-3 lg:hidden">
         <div className="mb-2 flex items-center justify-between">
           <Logo inverted />
-          <SignOutButton className="text-brand-100" />
+          <div className="flex items-center gap-4">
+            <Link href="/account" className="text-sm font-medium text-brand-100 hover:underline">
+              Account
+            </Link>
+            <SignOutButton className="text-brand-100" />
+          </div>
         </div>
         <StaffNav role={profile.role} adminLabel={adminLabel} horizontal />
       </header>

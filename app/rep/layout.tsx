@@ -14,7 +14,12 @@ export default async function RepLayout({ children }: { children: React.ReactNod
           <Link href="/rep" aria-label="My tickets">
             <Logo inverted />
           </Link>
-          <SignOutButton className="text-brand-100" />
+          <div className="flex items-center gap-4">
+            <Link href="/account" className="text-sm font-medium text-brand-100 hover:underline">
+              Account
+            </Link>
+            <SignOutButton className="text-brand-100" />
+          </div>
         </div>
         <div className="border-t border-white/10 bg-brand-900/40">
           <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-1.5 text-xs text-brand-100">

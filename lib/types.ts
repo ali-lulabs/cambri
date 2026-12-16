@@ -7,7 +7,8 @@ export type Permission =
   | "products.add"
   | "products.toggle"
   | "products.add_type"
-  | "tickets.review";
+  | "tickets.review"
+  | "tickets.edit";
 /** Key of a row in product_types (e.g. "fan"). Users with the permission can add more. */
 export type ProductCategory = string;
 export type ProductType = { key: string; label: string };
@@ -102,7 +103,11 @@ export type TicketItem = {
   product_model_id: string;
   serial_no: string;
   issue_description: string;
+  /** Units of this model on the line; they share one serial number and one decision. */
+  quantity: number;
   under_warranty: boolean | null;
+  /** Out-of-warranty price for one unit; charge_amount = unit_charge x quantity. */
+  unit_charge: number | null;
   charge_amount: number | null;
   resolution: "repair" | "replace" | null;
   replacement_serial_no: string | null;
@@ -128,7 +133,7 @@ export type TicketEvent = {
   from_status: TicketStatus | null;
   to_status: TicketStatus;
   /** status = workflow step; warranty/payment = charge changes (status unchanged). */
-  kind: "status" | "warranty" | "payment";
+  kind: "status" | "warranty" | "payment" | "edit";
   note: string | null;
   created_at: string;
   actor: { full_name: string; role: Role } | null;

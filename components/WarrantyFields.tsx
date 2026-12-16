@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { fmtRs } from "@/lib/format";
 import { Input, cn } from "./ui";
 
 /** "Under warranty" vs "Out of warranty + amount" picker. */
@@ -10,9 +11,13 @@ export function WarrantyFields({
   itemId,
   legend = "Warranty",
   autoFocus = true,
+  quantity = 1,
 }: {
   defaultWarranty?: boolean | null;
+  /** Saved price for one unit. */
   defaultAmount?: number | null;
+  /** Units on this product line; the amount entered is per unit. */
+  quantity?: number;
   /** The product this choice is for; field names end in it so one form can hold several. */
   itemId: string;
   legend?: React.ReactNode;
@@ -21,6 +26,8 @@ export function WarrantyFields({
   const [choice, setChoice] = useState<"yes" | "no" | null>(
     defaultWarranty === null ? null : defaultWarranty ? "yes" : "no",
   );
+  const [amount, setAmount] = useState(defaultAmount == null ? "" : String(defaultAmount));
+  const unit = Number(amount.replace(/[,\s]/g, "").replace(/^rs\.?/i, ""));
 
   return (
     <fieldset className="space-y-3">
@@ -56,7 +63,7 @@ export function WarrantyFields({
       {choice === "no" && (
         <div className="space-y-1.5">
           <label htmlFor={`charge_amount_${itemId}`} className="block text-sm font-medium text-slate-700">
-            Amount to charge
+            {quantity > 1 ? "Charge per unit" : "Amount to charge"}
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">Rs</span>
@@ -66,11 +73,22 @@ export function WarrantyFields({
               inputMode="decimal"
               required
               autoFocus={autoFocus}
-              defaultValue={defaultAmount ?? ""}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
               placeholder="e.g. 2500"
               className="pl-9 tabular-nums"
             />
           </div>
+          {quantity > 1 && (
+            <p className="text-xs text-slate-500" aria-live="polite">
+              × {quantity} units
+              {Number.isFinite(unit) && unit > 0 && (
+                <>
+                  {" "}= <span className="font-medium text-slate-900">{fmtRs(Math.round(unit * quantity * 100) / 100)}</span>
+                </>
+              )}
+            </p>
+          )}
         </div>
       )}
     </fieldset>
