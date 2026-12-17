@@ -70,6 +70,28 @@ export async function updateTicket(_prev: FormState, formData: FormData): Promis
   redirect(`${profile.role === "rep" ? "/rep" : "/support"}/tickets/${ticketId}?edited=1`);
 }
 
+/** Send a rejected or delivered ticket back to Submitted, so it is reviewed again. */
+export async function reopenTicket(_prev: FormState, formData: FormData): Promise<FormState> {
+  const profile = await getProfile();
+  if (!profile) return { error: "Please sign in again." };
+  if (!can(profile, "tickets.reopen")) return { error: "You don't have permission to reopen tickets." };
+  const ticketId = text(formData, "ticket_id");
+  const reason = text(formData, "reason");
+  if (!reason) return { error: "Give a reason for reopening." };
+  if (reason.length > 500) return { error: "Keep the reason under 500 characters." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reopen_ticket", { p_ticket_id: ticketId, p_reason: reason });
+  if (error) return { error: error.message };
+
+  revalidatePath(`/support/tickets/${ticketId}`);
+  revalidatePath(`/rep/tickets/${ticketId}`);
+  revalidatePath("/support");
+  revalidatePath("/rep");
+  revalidatePath("/manager");
+  redirect(`${profile.role === "rep" ? "/rep" : "/support"}/tickets/${ticketId}?reopened=1`);
+}
+
 /**
  * Log a new complaint. Store reps log for their own store; area reps for any store
  * they cover (e.g. when a retail store manager calls them); managers for any store.

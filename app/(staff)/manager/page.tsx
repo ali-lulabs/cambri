@@ -8,12 +8,19 @@ import { EVENT_LABEL, STATUS_LABEL, isClosed } from "@/lib/tickets/status";
 import { fmtRs, timeAgo } from "@/lib/format";
 import type { ProductCategory, Role, TicketStatus } from "@/lib/types";
 import { BarList } from "@/components/BarList";
+import { OverdueTickets, type OverdueTicket } from "@/components/OverdueTickets";
 import { ProductAttention } from "@/components/ProductAttention";
 import { StatTile } from "@/components/StatTile";
 import { Alert, Card, CardHeader, PageHeader } from "@/components/ui";
 
 type Row = {
+  id: string;
+  ticket_no: string;
   status: TicketStatus;
+  updated_at: string;
+  reopened_at: string | null;
+  item_count: number | null;
+  product: { model_code: string; name: string } | null;
   under_warranty: boolean | null;
   charge_amount: number | null;
   payment_received_at: string | null;
@@ -26,7 +33,7 @@ type Row = {
 type EventRow = {
   id: number;
   to_status: TicketStatus;
-  kind: "status" | "warranty" | "payment";
+  kind: "status" | "warranty" | "payment" | "edit";
   note: string | null;
   created_at: string;
   actor: { full_name: string; role: Role } | null;
@@ -44,6 +51,8 @@ const OPEN_STEPS: TicketStatus[] = [
   "RETURN_SCHEDULED",
 ];
 const DAY = 86_400_000;
+/** Open tickets older than this need the manager's attention. */
+const OVERDUE_DAYS = 7;
 
 function countBy<T>(rows: T[], key: (r: T) => string) {
   const m = new Map<string, number>();
@@ -58,7 +67,7 @@ export default async function ManagerDashboard() {
     supabase
       .from("tickets")
       .select(
-        "status, created_at, closed_at, under_warranty, charge_amount, payment_received_at, store:stores(name), items:ticket_items(quantity, product:product_models(category))",
+        "id, ticket_no, status, created_at, updated_at, reopened_at, closed_at, item_count, product:product_models(model_code, name), under_warranty, charge_amount, payment_received_at, store:stores(name), items:ticket_items(quantity, product:product_models(category))",
       ),
     supabase
       .from("ticket_events")
@@ -76,6 +85,24 @@ export default async function ManagerDashboard() {
   const now = Date.now();
   const open = rows.filter((r) => !isClosed(r.status));
   const waiting = rows.filter((r) => r.status === "SUBMITTED");
+  // Open for more than OVERDUE_DAYS, counted from when it was logged or last reopened.
+  const overdue: OverdueTicket[] = open
+    .map((r) => {
+      const since = r.reopened_at ?? r.created_at;
+      return {
+        id: r.id,
+        ticket_no: r.ticket_no,
+        status: r.status,
+        store: r.store?.name ?? "Unknown store",
+        product: r.product ? `${r.product.model_code} · ${r.product.name}` : "Product",
+        count: r.item_count ?? 1,
+        days: Math.floor((now - new Date(since).getTime()) / DAY),
+        reopened: !!r.reopened_at,
+        updated_at: r.updated_at,
+      };
+    })
+    .filter((t) => t.days > OVERDUE_DAYS)
+    .sort((a, b) => b.days - a.days);
   const oldestWaiting = waiting.reduce<string | null>((o, r) => (!o || r.created_at < o ? r.created_at : o), null);
   const delivered = rows.filter((r) => r.status === "DELIVERED" && r.closed_at);
   const delivered30 = delivered.filter((r) => now - new Date(r.closed_at!).getTime() <= 30 * DAY);
@@ -127,8 +154,15 @@ export default async function ManagerDashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6">
         <StatTile label="Open returns" value={open.length} sub={`${rows.length} logged in total`} />
+        <a href="#overdue" className="rounded-xl focus-visible:outline-2 focus-visible:outline-brand-500">
+          <StatTile
+            label={`Overdue (${OVERDUE_DAYS}+ days)`}
+            value={<span className={overdue.length ? "text-red-700" : undefined}>{overdue.length}</span>}
+            sub={overdue.length ? `Oldest open ${overdue[0].days} days · see list below` : "Nothing overdue"}
+          />
+        </a>
         <StatTile
           label="Awaiting review"
           value={waiting.length}
@@ -148,6 +182,8 @@ export default async function ManagerDashboard() {
           />
         </Link>
       </div>
+
+      <OverdueTickets tickets={overdue} limitDays={OVERDUE_DAYS} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card>

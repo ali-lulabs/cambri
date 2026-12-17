@@ -6,6 +6,7 @@ import { can } from "@/lib/permissions";
 import { getTicket } from "@/lib/tickets/queries";
 import { Alert, Card, CardHeader, buttonClass } from "@/components/ui";
 import { MoreProducts } from "@/components/MoreProducts";
+import { ReopenPanel } from "@/components/ReopenPanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StageProgress } from "@/components/StageProgress";
 import { TicketDetails } from "@/components/TicketDetails";
@@ -16,14 +17,15 @@ export default async function RepTicket({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string; edited?: string }>;
+  searchParams: Promise<{ created?: string; edited?: string; reopened?: string }>;
 }) {
   const { id } = await params;
-  const { created, edited } = await searchParams;
+  const { created, edited, reopened } = await searchParams;
   const [result, profile] = await Promise.all([getTicket(id), getProfile()]);
   if (!result) notFound();
   const { ticket, events } = result;
   const canEdit = !!profile && can(profile, "tickets.edit");
+  const canReopen = !!profile && (ticket.status === "REJECTED" || ticket.status === "DELIVERED") && can(profile, "tickets.reopen");
 
   return (
     <div className="space-y-4">
@@ -37,6 +39,7 @@ export default async function RepTicket({
         </Alert>
       )}
       {edited && <Alert tone="success">Changes saved. They are listed under Activity.</Alert>}
+      {reopened && <Alert tone="success">Ticket reopened. It is back in review; the reason is listed under Activity.</Alert>}
 
       <Card className="p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -56,6 +59,12 @@ export default async function RepTicket({
           </Link>
         )}
       </Card>
+
+      {canReopen && (
+        <Card className="p-5">
+          <ReopenPanel ticketId={ticket.id} status={ticket.status} />
+        </Card>
+      )}
 
       <Card>
         <CardHeader title="Details" />
