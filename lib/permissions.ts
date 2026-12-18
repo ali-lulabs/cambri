@@ -2,7 +2,7 @@ import type { Permission, Profile } from "@/lib/types";
 
 /**
  * Extra rights a manager can hand to another user, one by one.
- * Mirrors has_perm() and the check constraint on profiles.permissions (migrations 0005, 0006, 0008, 0009).
+ * Mirrors has_perm() and the check constraint on profiles.permissions (migrations 0005, 0006, 0008, 0009, 0010).
  */
 export const PERMISSIONS: { key: Permission; group: "Tickets" | "Stores" | "Products"; label: string; description: string }[] = [
   {
@@ -16,6 +16,12 @@ export const PERMISSIONS: { key: Permission; group: "Tickets" | "Stores" | "Prod
     group: "Tickets",
     label: "Edit tickets",
     description: "Can change the products, quantities and details of any ticket they can see, at any time.",
+  },
+  {
+    key: "tickets.reopen",
+    group: "Tickets",
+    label: "Reopen tickets",
+    description: "Can send a rejected or delivered ticket back for review, with a reason.",
   },
   { key: "stores.add", group: "Stores", label: "Add stores", description: "Can add new stores." },
   { key: "stores.delete", group: "Stores", label: "Delete stores", description: "Can remove stores that have no tickets or users." },

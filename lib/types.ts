@@ -8,7 +8,8 @@ export type Permission =
   | "products.toggle"
   | "products.add_type"
   | "tickets.review"
-  | "tickets.edit";
+  | "tickets.edit"
+  | "tickets.reopen";
 /** Key of a row in product_types (e.g. "fan"). Users with the permission can add more. */
 export type ProductCategory = string;
 export type ProductType = { key: string; label: string };
@@ -82,6 +83,8 @@ export type Ticket = {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  /** Last time the ticket was reopened (migration 0010). */
+  reopened_at?: string | null;
   /** null = not decided yet (before approval). */
   under_warranty: boolean | null;
   /** Rupees to charge the customer when out of warranty. */
